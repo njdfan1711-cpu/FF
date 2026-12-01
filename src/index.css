@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+/* Same token names as the Survivor pool (paper / ink / alive / out / gold), blue-on-white/gray palette */
+@theme {
+  --font-display: "Oswald", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+
+  --color-paper: #ffffff;
+  --color-mist: #f4f6f9;
+  --color-line: #dde2ea;
+  --color-ink: #0f2547;
+  --color-muted: #5a6679;
+  --color-brand: #1d4fd7;
+  --color-brand-dark: #153aa8;
+  --color-brand-soft: #e8eefd;
+  --color-alive: #15803d;
+  --color-alive-soft: #e6f4ea;
+  --color-out: #c62828;
+  --color-out-soft: #fdeaea;
+  --color-gold: #a16207;
+  --color-gold-soft: #fdf3dc;
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-mist);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
