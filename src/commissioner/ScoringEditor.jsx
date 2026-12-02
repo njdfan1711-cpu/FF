@@ -1,35 +1,59 @@
 import { useState } from 'react'
+import { Trash2 } from 'lucide-react'
 import { supabase, unwrap } from '../lib/supabase'
-import { ActionStatus, Button, Card, Field, NumInput, Stack, useAction, useLeague } from '../ui'
-import { DEFAULT_SCORING, SAMPLE_GAMES, SCORING_GROUPS, calcPoints, toNum } from '../lib/rules'
+import { ActionStatus, Button, Card, Field, NumInput, Notice, Stack, useAction, useLeague } from '../ui'
+import {
+  DEFAULT_PA_TIERS, DEFAULT_SCORING, SAMPLE_GAMES, SCORING_GROUPS, SCORING_NUMERIC_KEYS, calcPoints, toNum,
+} from '../lib/rules'
 
 const PRESETS = [
   { label: 'Standard', rec: 0 },
   { label: 'Half PPR', rec: 0.5 },
   { label: 'Full PPR', rec: 1 },
 ]
+const TOP = 9999 // the "anything higher" row
+
+const toRows = (tiers) => (tiers ?? []).map((t) => ({ max: String(t.max), pts: String(t.pts) }))
 
 export default function ScoringEditor() {
   const { league, reload } = useLeague()
   const start = { ...DEFAULT_SCORING, ...league.scoring_settings }
-  const [vals, setVals] = useState(() => Object.fromEntries(Object.entries(start).map(([k, v]) => [k, String(v)])))
+  const [vals, setVals] = useState(() =>
+    Object.fromEntries(SCORING_NUMERIC_KEYS.map((k) => [k, String(start[k])])))
+  const [pa, setPa] = useState(() => toRows(start.def_pa_tiers))
+  const [ya, setYa] = useState(() => toRows(start.def_ya_tiers))
   const act = useAction()
 
   const set = (k, v) => setVals((p) => ({ ...p, [k]: v }))
-  const parsed = Object.fromEntries(Object.keys(DEFAULT_SCORING).map((k) => [k, toNum(vals[k], DEFAULT_SCORING[k])]))
+  const parsed = Object.fromEntries(SCORING_NUMERIC_KEYS.map((k) => [k, toNum(vals[k], DEFAULT_SCORING[k])]))
+  const parseTiers = (rows) => rows.map((r) => ({ max: toNum(r.max, 0), pts: toNum(r.pts, 0) }))
 
   const save = () => act.run(async () => {
-    for (const k of Object.keys(DEFAULT_SCORING)) {
+    for (const k of SCORING_NUMERIC_KEYS) {
       if (toNum(vals[k]) === null) throw new Error('Every scoring box needs a number (use 0 for "no points").')
     }
-    const next = { ...league.scoring_settings, ...parsed }
+    for (const [label, rows] of [['Points allowed', pa], ['Yards allowed', ya]]) {
+      let prev = -1
+      for (const r of rows) {
+        const m = toNum(r.max)
+        if (m === null || toNum(r.pts) === null) throw new Error(`${label}: every tier needs numbers.`)
+        if (m <= prev) throw new Error(`${label}: each tier must end higher than the one before it.`)
+        prev = m
+      }
+      if (rows.length > 0 && toNum(rows[rows.length - 1].max) !== TOP) {
+        throw new Error(`${label}: the last tier must be the "anything higher" row.`)
+      }
+    }
+    const next = { ...league.scoring_settings, ...parsed, def_pa_tiers: parseTiers(pa), def_ya_tiers: parseTiers(ya) }
     unwrap(await supabase.from('leagues').update({ scoring_settings: next }).eq('id', league.id))
     await reload()
   }, 'Scoring saved. Every score, past and present, now uses these values.')
 
+  const preview = { ...parsed, def_pa_tiers: parseTiers(pa), def_ya_tiers: parseTiers(ya) }
+
   return (
     <Stack>
-      <Card title="Scoring" subtitle="Points per stat. Scores are calculated live from raw stats, so changes apply to every week at once.">
+      <Card title="Scoring" subtitle="Points per stat. Every box accepts decimals, such as 0.04 per passing yard. Scores are calculated live from raw stats, so changes apply to every week at once.">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted">Reception value:</span>
           {PRESETS.map((p) => (
@@ -46,19 +70,40 @@ export default function ScoringEditor() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {g.fields.map((f) => {
                   const v = parsed[f.key]
+                  let hint
+                  if (f.perYard && v > 0) hint = `1 point per ${Math.round((1 / v) * 100) / 100} yards`
+                  if (f.fgYard && v > 0) {
+                    hint = `A 47-yard field goal scores ${Math.round((parsed.fg + 47 * v) * 100) / 100} points`
+                  }
                   return (
-                    <Field
-                      key={f.key}
-                      label={f.label}
-                      hint={f.perYard && v > 0 ? `1 point per ${Math.round((1 / v) * 100) / 100} yards` : undefined}
-                    >
+                    <Field key={f.key} label={f.label} hint={hint}>
                       <NumInput value={vals[f.key]} onChange={(x) => set(f.key, x)} />
                     </Field>
                   )
                 })}
               </div>
+              {g.title === 'Kicking' && (
+                <p className="mt-2 text-xs text-muted">
+                  For 0.1 points per yard (a 47-yard kick is 4.7), set the flat value to 0 and the per-yard value to 0.1.
+                </p>
+              )}
             </div>
           ))}
+
+          <TierEditor
+            title="Points allowed (team defense)"
+            unit="points allowed"
+            rows={pa}
+            setRows={setPa}
+            onReset={() => setPa(toRows(DEFAULT_PA_TIERS))}
+          />
+          <TierEditor
+            title="Yards allowed (team defense, optional)"
+            unit="yards allowed"
+            rows={ya}
+            setRows={setYa}
+            optional
+          />
         </div>
 
         <div className="mt-5 space-y-3">
@@ -72,12 +117,82 @@ export default function ScoringEditor() {
           {SAMPLE_GAMES.map((g) => (
             <li key={g.name} className="flex items-center justify-between gap-3 py-2.5">
               <span>{g.name}</span>
-              <span className="font-display text-lg font-medium text-brand-dark">{calcPoints(g.s, parsed).toFixed(2)}</span>
+              <span className="font-display text-lg font-medium text-brand-dark">{calcPoints(g.s, preview).toFixed(2)}</span>
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-xs text-muted">Team defense and field goal distance scoring aren't supported yet.</p>
+        <p className="mt-3 text-xs text-muted">
+          Team defense counts the opponent's offensive points only (their defensive and special teams scores, and safeties, are not charged to your defense).
+        </p>
       </Card>
     </Stack>
+  )
+}
+
+function TierEditor({ title, unit, rows, setRows, optional = false, onReset }) {
+  const update = (i, key, v) => setRows(rows.map((r, j) => (j === i ? { ...r, [key]: v } : r)))
+  const remove = (i) => setRows(rows.filter((_, j) => j !== i))
+  const add = () => {
+    const body = rows.slice(0, -1)
+    const prev = body.length ? toNum(body[body.length - 1].max, 0) : -1
+    const top = rows.length ? rows[rows.length - 1] : { max: String(TOP), pts: '0' }
+    setRows([...body, { max: String(prev + 7), pts: '0' }, top])
+  }
+
+  if (rows.length === 0) {
+    return (
+      <div>
+        <h3 className="mb-1 font-display text-base font-medium tracking-wide">{title}</h3>
+        <p className="mb-2 text-sm text-muted">Not used.</p>
+        {optional && (
+          <Button
+            variant="secondary"
+            small
+            onClick={() => setRows([{ max: '299', pts: '5' }, { max: '399', pts: '2' }, { max: String(TOP), pts: '0' }])}
+          >
+            Score yards allowed
+          </Button>
+        )}
+      </div>
+    )
+  }
+
+  let prev = -1
+  return (
+    <div>
+      <h3 className="mb-2 font-display text-base font-medium tracking-wide">{title}</h3>
+      <ul className="space-y-2">
+        {rows.map((r, i) => {
+          const last = i === rows.length - 1
+          const from = prev + 1
+          prev = toNum(r.max, prev)
+          return (
+            <li key={i} className="flex flex-wrap items-end gap-2">
+              <div className="w-44 text-sm">
+                {last ? (
+                  <span>{from} {unit} or more</span>
+                ) : (
+                  <Field label={`Up to (${unit})`}>
+                    <NumInput step="1" value={r.max} onChange={(v) => update(i, 'max', v)} />
+                  </Field>
+                )}
+              </div>
+              <div className="w-28">
+                <Field label="Points"><NumInput value={r.pts} onChange={(v) => update(i, 'pts', v)} /></Field>
+              </div>
+              {!last && rows.length > 2 && (
+                <Button variant="ghost" small aria-label="Remove this tier" onClick={() => remove(i)}><Trash2 size={16} /></Button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="secondary" small onClick={add}>Add a tier</Button>
+        {onReset && <Button variant="ghost" small onClick={onReset}>Reset to standard tiers</Button>}
+        {optional && <Button variant="ghost" small onClick={() => setRows([])}>Stop scoring yards allowed</Button>}
+      </div>
+      {optional && <Notice tone="info">Yards allowed comes from the opponent's total yards.</Notice>}
+    </div>
   )
 }

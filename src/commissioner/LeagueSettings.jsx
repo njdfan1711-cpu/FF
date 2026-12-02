@@ -10,6 +10,8 @@ export default function LeagueSettings() {
   const [numTeams, setNumTeams] = useState(String(league.num_teams))
   const [rounds, setRounds] = useState(String(league.draft_rounds))
   const [draftType, setDraftType] = useState(league.draft_type)
+  const [regWeeks, setRegWeeks] = useState(String(league.regular_season_weeks))
+  const [clock, setClock] = useState(String(league.draft_pick_seconds))
   const save = useAction()
   const invite = useAction()
   const [copied, setCopied] = useState(false)
@@ -23,8 +25,12 @@ export default function LeagueSettings() {
       if (n < teams.length) throw new Error(`${teams.length} teams have already joined, so the league can't be smaller than that.`)
       if (!r || r < 1) throw new Error('The draft needs at least 1 round.')
       if (!s) throw new Error('Enter a valid season.')
+      const rw = toNum(regWeeks), pc = toNum(clock)
+      if (!Number.isInteger(rw) || rw < 1 || rw > 18) throw new Error('Regular season weeks must be 1 to 18.')
+      if (!Number.isInteger(pc) || pc < 0) throw new Error('The pick clock must be 0 or more seconds.')
       unwrap(await supabase.from('leagues').update({
         name: name.trim(), current_season: s, num_teams: n, draft_rounds: r, draft_type: draftType,
+        regular_season_weeks: rw, draft_pick_seconds: pc,
       }).eq('id', league.id))
       await reload()
     })
@@ -57,6 +63,10 @@ export default function LeagueSettings() {
             </Field>
             <Field label="Number of teams"><NumInput step="1" value={numTeams} onChange={setNumTeams} /></Field>
             <Field label="Draft rounds"><NumInput step="1" value={rounds} onChange={setRounds} /></Field>
+            <Field label="Regular season weeks"><NumInput step="1" min="1" max="18" value={regWeeks} onChange={setRegWeeks} /></Field>
+            <Field label="Draft pick clock (seconds)" hint="0 turns the clock off. When it runs out, the pick is made automatically.">
+              <NumInput step="1" min="0" value={clock} onChange={setClock} />
+            </Field>
             <Field label="Draft type" hint={draftType === 'snake' ? 'Order reverses every round' : 'Same order every round'}>
               <Select value={draftType} onChange={(e) => setDraftType(e.target.value)}>
                 <option value="snake">Snake</option>

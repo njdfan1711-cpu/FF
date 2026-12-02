@@ -51,6 +51,12 @@ function describe(row) {
     case 'draft_order_set': return { title: `Set the ${d.season} draft order`, lines: [] }
     case 'draft_board_built': return { title: `Built the ${d.season} draft board`, lines: [] }
     case 'keepers_finalized': return { title: `Finalized ${d.keepers} keeper(s) for ${d.season}`, lines: [] }
+    case 'schedule_generated': return { title: `Built the ${d.season} schedule (${d.weeks} weeks)`, lines: [] }
+    case 'schedule_cleared': return { title: `Cleared the ${d.season} schedule`, lines: [] }
+    case 'draft_started': return { title: `Started the ${d.season} draft`, lines: [] }
+    case 'draft_paused': return { title: 'Paused the draft', lines: [] }
+    case 'draft_resumed': return { title: 'Resumed the draft', lines: [] }
+    case 'draft_pick_undone': return { title: 'Undid the last draft pick', lines: [] }
     case 'role_changed': return { title: `${d.member} is now a ${d.role}`, lines: [] }
     default: return { title: row.action.replace(/_/g, ' '), lines: [] }
   }

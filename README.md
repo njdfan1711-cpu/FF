@@ -4,10 +4,13 @@ Everything runs on Vercel + Supabase. You never install anything or run a comman
 
 ```
 index.html, src/, package.json, vite.config.js   the website (React + Vite + Tailwind)
-api/poll-nfl-stats.js, server/espn.js            the live-stats poller (a Vercel function, same project)
+api/poll-nfl-stats.js                            the live-stats poller (a Vercel function, same project)
+api/admin.js                                     commissioner NFL data tools (load players, schedule, pull a week)
+server/espn.js, poll.js, sync.js                 ESPN parsing and the shared poller / loader logic
 database/01_schema.sql                           tables, scoring, lineup lock, security
 database/03_rules_and_commissioner.sql           your keeper rules, draft order, commissioner tools
-database/02_cron_and_realtime.sql                the 30-second schedule (run last)
+database/04_scoring_schedule_draft.sql           team defense and kicker scoring, schedule, standings, draft room
+database/02_cron_and_realtime.sql                the 30-second stats schedule and draft pick clock (run LAST)
 ```
 
 ## Setup (about 20 minutes)
@@ -16,7 +19,8 @@ database/02_cron_and_realtime.sql                the 30-second schedule (run las
 Then Project Settings → API and keep this tab open. You need three values: **Project URL**, **anon public key**, and the **service_role secret key**.
 
 **2. Create the tables.** Supabase → SQL Editor → New query. Paste all of `database/01_schema.sql`, Run.
-New query again, paste `database/03_rules_and_commissioner.sql`, Run. Each should say "Success". If not, send me the error.
+New query again, paste `database/03_rules_and_commissioner.sql`, Run. Then the same for `database/04_scoring_schedule_draft.sql`.
+Run them in that order (01, 03, 04). **Don't run `02` yet**: it comes after the website is deployed (step 7). Each should say "Success". If not, send me the error.
 
 **3. Put the code on GitHub.** Create a new private repository. Unzip this package, then on the repo page choose
 Add file → Upload files and drag in everything inside the folder (including the `api`, `server`, `src` and `database` folders),
@@ -39,27 +43,20 @@ Click Deploy. If you change an environment variable later, redeploy for it to ta
 (e.g. `https://your-app.vercel.app`). Otherwise confirmation emails link to the wrong place. If you'd rather skip email confirmation for a friends league,
 turn off "Confirm email" under Authentication → Sign In / Providers → Email.
 
-**6. Test the stats poller on a finished week.** Supabase → SQL Editor, replace the two placeholders, Run:
-```sql
-create extension if not exists pg_net;
-select net.http_post(
-  url := 'https://YOUR-APP.vercel.app/api/poll-nfl-stats',
-  headers := '{"Content-Type":"application/json","x-poll-secret":"YOUR_POLL_SECRET"}'::jsonb,
-  body := '{"force": true, "year": 2026, "seasontype": 2, "week": 12}'::jsonb,
-  timeout_milliseconds := 60000);
-```
-Wait about 20 seconds, then run:
-```sql
-select status_code, left(content::text, 500) as reply from net._http_response order by created desc limit 1;
-```
-You want status `200` and a reply containing `"errors":[]`. Then Table Editor → `players` and `player_game_stats` should be full.
-(401 = POLL_SECRET doesn't match. 500 mentioning a missing key = the Vercel variables weren't saved or you didn't redeploy.
-A reply with an ESPN error = send it to me; ESPN's format is the one thing I couldn't test live.)
+**6. Load the NFL data (from the website).** Open your Vercel address, register, **Start a new league**, then go to
+**Commissioner tools → NFL data** and do these in order:
+1. **Load the player pool.** Fills in the players you can draft, plus a D/ST for each team.
+2. **Load the NFL schedule** for the season.
+3. **Pull stats for a week.** Test this on a *finished* week (for example season 2026, week 12). Read any warnings it shows:
+   ESPN's data format has only been tested against sample data, so defense stats and kicker distances are the first thing to double-check.
+   Then look at Supabase → Table Editor → `players` and `player_game_stats`; both should be filled.
+(An error about a missing key means the Vercel variables weren't saved or you didn't redeploy. A "Only a league commissioner" error means you're not signed in as the commissioner.)
+Optionally paste player rankings in the same screen so the draft room sorts by rank.
 
-**7. Turn on the schedule.** Open `database/02_cron_and_realtime.sql`, replace the two `<<< EDIT >>>` values (your Vercel address ending in `/api/poll-nfl-stats`, and the same POLL_SECRET), paste into SQL Editor, Run.
-It only calls your site while games are live, about to start, or waiting on final stats.
+**7. Turn on the schedules (run `02` last).** Open `database/02_cron_and_realtime.sql`, replace the two `<<< EDIT >>>` values (your Vercel address ending in `/api/poll-nfl-stats`, and the same POLL_SECRET), paste into SQL Editor, Run.
+It calls your site every 30 seconds, but only while games are live, about to start, or waiting on final stats. It also runs the draft pick clock's auto-pick.
 
-**8. Use it.** Open your Vercel address, register, **Start a new league**, then open **Commissioner tools**.
+**8. Use it.** Open **Commissioner tools** to set rules, build the schedule, set the draft order and build the draft board. Everyone else joins with the invite code.
 
 To change anything later, edit the file on GitHub (pencil icon) and commit; Vercel redeploys automatically.
 
@@ -76,12 +73,22 @@ Season flow: commissioner opens **Keeper selection** → owners pick on the **Ke
 
 ## Commissioner tools
 
-Settings (name, season, teams, rounds, snake/linear, invite code) · Scoring (PPR presets and a live sample-score check) · Lineup slots ·
-Keepers (rules, selection window, finalize) · Draft order (reorder, randomize, build board) · Team rosters (edit draft round and times kept,
-move players between teams, drop, add) · Members (rename teams, promote, remove) · Activity (every commissioner change, visible to all members).
+Settings (name, season, teams, rounds, snake/linear, regular-season weeks, pick clock, invite code) · Scoring (PPR presets, team defense, kicker distance, a live sample-score check) · Lineup slots ·
+Keepers (rules, selection window, finalize) · Schedule (build and edit weekly matchups) · Draft order (reorder, randomize, build board) · Team rosters (edit draft round and times kept,
+move players between teams, drop, add) · NFL data (load players and schedule, pull a week, import rankings) · Members (rename teams, promote, remove) · Activity (every commissioner change, visible to all members).
+
+## Draft room
+
+Draft tab: on-the-clock card with countdown, board (keepers highlighted), searchable available players, a personal queue that feeds auto-pick,
+and recent picks. The commissioner can start, pause, resume, undo and auto-pick. Updates arrive live. Flow: build the board → **Start draft**.
+
+## Scoring notes
+
+- Fractional points everywhere. A 47-yard field goal can score 4.7 (flat 0 plus 0.1 per yard).
+- Points allowed counts only the opponent's offensive points. Their defensive and special-teams scores and safeties don't count against your defense.
 
 ## Not built yet
 
-- Draft room and entering draft picks (the board and keeper placement exist)
-- Weekly lineup screen, matchups with live points, standings, schedule generation
-- Waivers and owner-to-owner trades, team defense scoring, preseason player-pool sync
+- Weekly lineup screen (standings and scores show 0 until lineups exist)
+- Playoffs, waivers and owner-to-owner trades
+- Nothing has run against a live Supabase project yet, so expect to report a few first-run issues

@@ -1,5 +1,5 @@
 -- =====================================================================
--- Run AFTER 01 and 03, and AFTER the website (with its /api/poll-nfl-stats function)
+-- Run AFTER 01, 03 and 04, and AFTER the website (with its /api/poll-nfl-stats function)
 -- is live on Vercel. Replace the two placeholders marked  <<< EDIT >>>  first.
 -- =====================================================================
 
@@ -41,6 +41,10 @@ select cron.schedule(
           < now() - interval '30 minutes';
   $$
 );
+
+-- 5. Draft pick clock: every 10 seconds, auto-pick for any team whose clock ran out.
+--    Does nothing unless a draft is live (needs 04_scoring_schedule_draft.sql to have been run).
+select cron.schedule('draft-autopick', '10 seconds', $$ select public.run_draft_autopicks() $$);
 
 -- Handy later:
 --   Pause:   select cron.unschedule('poll-nfl-stats');

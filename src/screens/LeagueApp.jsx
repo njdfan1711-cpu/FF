@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
 import { Badge, Button, LeagueContext, Notice, Select, Spinner, Tabs } from '../ui'
 import LeagueTab from './LeagueTab'
+import StandingsTab from './StandingsTab'
+import DraftTab from './DraftTab'
 import KeepersTab from './KeepersTab'
 import CommissionerTools from '../commissioner/CommissionerTools'
 
@@ -44,6 +46,8 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
 
   const tabs = [
     { id: 'league', label: 'League' },
+    { id: 'standings', label: 'Standings' },
+    { id: 'draft', label: 'Draft' },
     { id: 'keepers', label: 'Keepers' },
     ...(isCommissioner ? [{ id: 'commissioner', label: 'Commissioner tools' }] : []),
   ]
@@ -81,6 +85,8 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
         <Tabs tabs={tabs} value={current} onChange={setTab} className="mb-4" />
 
         {current === 'league' && <LeagueTab />}
+        {current === 'standings' && <StandingsTab />}
+        {current === 'draft' && <DraftTab />}
         {current === 'keepers' && <KeepersTab />}
         {current === 'commissioner' && <CommissionerTools />}
       </div>

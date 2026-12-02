@@ -1,14 +1,25 @@
 // Mirrors the SQL in 01_schema.sql / 03_rules_and_commissioner.sql so the UI can preview
 // scoring and explain keeper rules. The database is always the source of truth.
 
+export const DEFAULT_PA_TIERS = [
+  { max: 0, pts: 10 }, { max: 6, pts: 7 }, { max: 13, pts: 4 }, { max: 20, pts: 1 },
+  { max: 27, pts: 0 }, { max: 34, pts: -1 }, { max: 9999, pts: -4 },
+]
+
 export const DEFAULT_SCORING = {
   pass_yd: 0.04, pass_td: 4, pass_int: -2,
   rush_yd: 0.1, rush_td: 6,
   rec: 1, rec_yd: 0.1, rec_td: 6,
   fum_lost: -2,
-  fg: 3, fg_miss: -1, xp: 1,
+  fg: 3, fg_yd: 0, fg_bonus_40: 0, fg_bonus_50: 0, fg_miss: -1, xp: 1,
   bonus_pass_300: 0, bonus_rush_100: 0, bonus_rec_100: 0,
+  def_sack: 1, def_int: 2, def_fum_rec: 2, def_safety: 2, def_td: 6, st_td: 6, def_blocked_kick: 2,
+  def_pa_tiers: DEFAULT_PA_TIERS,
+  def_ya_tiers: [],
 }
+
+/** The plain-number settings (everything except the tier tables). */
+export const SCORING_NUMERIC_KEYS = Object.keys(DEFAULT_SCORING).filter((k) => !Array.isArray(DEFAULT_SCORING[k]))
 
 export const SCORING_GROUPS = [
   { title: 'Passing', fields: [
@@ -26,9 +37,21 @@ export const SCORING_GROUPS = [
     { key: 'rec_td', label: 'Receiving touchdown' },
   ] },
   { title: 'Kicking', fields: [
-    { key: 'fg', label: 'Field goal made' },
+    { key: 'fg', label: 'Field goal made (flat)' },
+    { key: 'fg_yd', label: 'Field goal, per yard of distance', fgYard: true },
+    { key: 'fg_bonus_40', label: 'Field goal of 40 to 49 yards, bonus' },
+    { key: 'fg_bonus_50', label: 'Field goal of 50+ yards, bonus' },
     { key: 'fg_miss', label: 'Field goal missed' },
     { key: 'xp', label: 'Extra point made' },
+  ] },
+  { title: 'Team defense', fields: [
+    { key: 'def_sack', label: 'Sack' },
+    { key: 'def_int', label: 'Interception' },
+    { key: 'def_fum_rec', label: 'Fumble recovery' },
+    { key: 'def_safety', label: 'Safety' },
+    { key: 'def_td', label: 'Defensive touchdown' },
+    { key: 'st_td', label: 'Special teams touchdown' },
+    { key: 'def_blocked_kick', label: 'Blocked kick' },
   ] },
   { title: 'Fumbles', fields: [
     { key: 'fum_lost', label: 'Fumble lost' },
@@ -47,24 +70,48 @@ export const SAMPLE_GAMES = [
     s: { rush_yds: 104, rush_td: 1, rec: 4, rec_yds: 30 } },
   { name: 'WR: 8 rec, 121 yds, 2 TD',
     s: { rec: 8, rec_yds: 121, rec_td: 2 } },
-  { name: 'K: 2 of 3 FG, 3 XP',
-    s: { fg_made: 2, fg_att: 3, xp_made: 3 } },
+  { name: 'K: one 47-yard field goal',
+    s: { fg_made: 1, fg_att: 1, fg_yds: 47 } },
+  { name: 'K: 3 of 4 FG (47, 32, 52 yds), 2 XP',
+    s: { fg_made: 3, fg_att: 4, fg_yds: 131, fg_40_49: 1, fg_50_plus: 1, xp_made: 2 } },
+  { name: 'D/ST: 3 sacks, 1 INT, 1 fumble rec, 13 pts and 301 yds allowed',
+    s: { def_sacks: 3, def_int: 1, def_fum_rec: 1, def_pts_allowed: 13, def_yds_allowed: 301 } },
+  { name: 'D/ST: shutout, 2.5 sacks, 1 defensive TD',
+    s: { def_sacks: 2.5, def_tds: 1, def_pts_allowed: 0, def_yds_allowed: 180 } },
 ]
+
+/** First tier whose "max" is at least the value (tiers are matched in ascending "max" order). */
+export function tierPoints(value, tiers) {
+  const sorted = [...(tiers ?? [])].sort((a, b) => Number(a.max) - Number(b.max))
+  const hit = sorted.find((t) => value <= Number(t.max))
+  return hit ? Number(hit.pts) || 0 : 0
+}
 
 const n = (v) => Number(v) || 0
 
 export function calcPoints(s, sc) {
-  const g = (k) => (sc[k] === undefined || sc[k] === '' ? DEFAULT_SCORING[k] : Number(sc[k]))
+  const g = (k) => (sc[k] === undefined || sc[k] === '' || sc[k] === null ? DEFAULT_SCORING[k] : Number(sc[k]))
   const x = (k) => n(s[k])
   let p =
     x('pass_yds') * g('pass_yd') + x('pass_td') * g('pass_td') + x('pass_int') * g('pass_int') +
     x('rush_yds') * g('rush_yd') + x('rush_td') * g('rush_td') +
     x('rec') * g('rec') + x('rec_yds') * g('rec_yd') + x('rec_td') * g('rec_td') +
     x('fum_lost') * g('fum_lost') +
-    x('fg_made') * g('fg') + (x('fg_att') - x('fg_made')) * g('fg_miss') + x('xp_made') * g('xp')
+    x('fg_made') * g('fg') + x('fg_yds') * g('fg_yd') +
+    x('fg_40_49') * g('fg_bonus_40') + x('fg_50_plus') * g('fg_bonus_50') +
+    (x('fg_att') - x('fg_made')) * g('fg_miss') + x('xp_made') * g('xp') +
+    x('def_sacks') * g('def_sack') + x('def_int') * g('def_int') + x('def_fum_rec') * g('def_fum_rec') +
+    x('def_safeties') * g('def_safety') + x('def_tds') * g('def_td') + x('st_tds') * g('st_td') +
+    x('def_blocked_kicks') * g('def_blocked_kick')
   if (x('pass_yds') >= 300) p += g('bonus_pass_300')
   if (x('rush_yds') >= 100) p += g('bonus_rush_100')
   if (x('rec_yds') >= 100) p += g('bonus_rec_100')
+  if (s.def_pts_allowed !== undefined && s.def_pts_allowed !== null) {
+    p += tierPoints(s.def_pts_allowed, sc.def_pa_tiers ?? DEFAULT_PA_TIERS)
+  }
+  if (s.def_yds_allowed !== undefined && s.def_yds_allowed !== null) {
+    p += tierPoints(s.def_yds_allowed, sc.def_ya_tiers ?? [])
+  }
   return Math.round(p * 100) / 100
 }
 
@@ -124,10 +171,10 @@ export function costTable(L) {
   return { keeps, rows }
 }
 
-export const SLOT_KEYS = ['QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'BN', 'IR']
+export const SLOT_KEYS = ['QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DEF', 'BN', 'IR']
 export const SLOT_LABELS = {
   QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver', TE: 'Tight end',
-  FLEX: 'Flex (RB / WR / TE)', K: 'Kicker', BN: 'Bench', IR: 'Injured reserve',
+  FLEX: 'Flex (RB / WR / TE)', K: 'Kicker', DEF: 'Team defense', BN: 'Bench', IR: 'Injured reserve',
 }
 
 export const toNum = (s, fallback = null) => {
