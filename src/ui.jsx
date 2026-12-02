@@ -46,6 +46,18 @@ export function Card({ title, subtitle, action, children, className = '' }) {
   )
 }
 
+/** Banner-style heading that makes each group of settings easy to spot: a filled pill plus a rule. */
+export function SectionHeading({ children }) {
+  return (
+    <div className="mb-3 flex items-center gap-3">
+      <h3 className="shrink-0 rounded-full bg-brand px-4 py-1 font-display text-sm font-medium uppercase tracking-wider text-white">
+        {children}
+      </h3>
+      <span aria-hidden="true" className="h-px flex-1 bg-line" />
+    </div>
+  )
+}
+
 export function Stack({ children, className = '' }) {
   return <div className={`space-y-4 ${className}`}>{children}</div>
 }

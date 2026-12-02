@@ -7,9 +7,11 @@ index.html, src/, package.json, vite.config.js   the website (React + Vite + Tai
 api/poll-nfl-stats.js                            the live-stats poller (a Vercel function, same project)
 api/admin.js                                     commissioner NFL data tools (load players, schedule, pull a week)
 server/espn.js, poll.js, sync.js                 ESPN parsing and the shared poller / loader logic
+database/00_grants.sql                           lets the website reach the tables (run first)
 database/01_schema.sql                           tables, scoring, lineup lock, security
 database/03_rules_and_commissioner.sql           your keeper rules, draft order, commissioner tools
 database/04_scoring_schedule_draft.sql           team defense and kicker scoring, schedule, standings, draft room
+database/05_sacks_taken.sql                      points for a QB being sacked
 database/02_cron_and_realtime.sql                the 30-second stats schedule and draft pick clock (run LAST)
 ```
 
@@ -19,8 +21,8 @@ database/02_cron_and_realtime.sql                the 30-second stats schedule an
 Then Project Settings → API and keep this tab open. You need three values: **Project URL**, **anon public key**, and the **service_role secret key**.
 
 **2. Create the tables.** Supabase → SQL Editor → New query. Paste all of `database/01_schema.sql`, Run.
-New query again, paste `database/03_rules_and_commissioner.sql`, Run. Then the same for `database/04_scoring_schedule_draft.sql`.
-Run them in that order (01, 03, 04). **Don't run `02` yet**: it comes after the website is deployed (step 7). Each should say "Success". If not, send me the error.
+New query again, paste `database/03_rules_and_commissioner.sql`, Run. Then the same for `database/04_scoring_schedule_draft.sql` and `database/05_sacks_taken.sql`.
+Run `database/00_grants.sql` first (it lets the website read the tables; its last query should return no rows), then the rest in this order: 01, 03, 04, 05. **Don't run `02` yet**: it comes after the website is deployed (step 7). Each should say "Success". If not, send me the error.
 
 **3. Put the code on GitHub.** Create a new private repository. Unzip this package, then on the repo page choose
 Add file → Upload files and drag in everything inside the folder (including the `api`, `server`, `src` and `database` folders),
@@ -73,7 +75,7 @@ Season flow: commissioner opens **Keeper selection** → owners pick on the **Ke
 
 ## Commissioner tools
 
-Settings (name, season, teams, rounds, snake/linear, regular-season weeks, pick clock, invite code) · Scoring (PPR presets, team defense, kicker distance, a live sample-score check) · Lineup slots ·
+Settings (name, season, teams, rounds, snake/linear, regular-season weeks, pick clock, invite code) · Scoring (reception and yardage values, sacks taken, team defense, kicker distance, a live sample-score check) · Lineup slots ·
 Keepers (rules, selection window, finalize) · Schedule (build and edit weekly matchups) · Draft order (reorder, randomize, build board) · Team rosters (edit draft round and times kept,
 move players between teams, drop, add) · NFL data (load players and schedule, pull a week, import rankings) · Members (rename teams, promote, remove) · Activity (every commissioner change, visible to all members).
 

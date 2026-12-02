@@ -14,7 +14,7 @@
 const BASE = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl'
 
 export const STAT_KEYS = [
-  'pass_yds', 'pass_td', 'pass_int',
+  'pass_yds', 'pass_td', 'pass_int', 'pass_sacked',
   'rush_yds', 'rush_td',
   'rec', 'rec_yds', 'rec_td',
   'fum_lost',
@@ -147,7 +147,7 @@ export const defName = (teamName) => `${teamName} D/ST`
 
 const blank = (player_id) => ({
   player_id,
-  pass_yds: 0, pass_td: 0, pass_int: 0,
+  pass_yds: 0, pass_td: 0, pass_int: 0, pass_sacked: 0,
   rush_yds: 0, rush_td: 0,
   rec: 0, rec_yds: 0, rec_td: 0,
   fum_lost: 0,
@@ -238,6 +238,8 @@ export function parseBoxscore(json) {
         switch (cat.name) {
           case 'passing':
             s.pass_yds = num(get('YDS')); s.pass_td = num(get('TD')); s.pass_int = num(get('INT'))
+            // ESPN's passing SACKS column reads "sacks-yards lost", e.g. "3-21"
+            s.pass_sacked = num(String(get('SACKS') ?? '0').split('-')[0])
             break
           case 'rushing':
             s.rush_yds = num(get('YDS')); s.rush_td = num(get('TD'))

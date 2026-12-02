@@ -1,16 +1,11 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { supabase, unwrap } from '../lib/supabase'
-import { ActionStatus, Button, Card, Field, NumInput, Notice, Stack, useAction, useLeague } from '../ui'
+import { ActionStatus, Button, Card, Field, NumInput, Notice, SectionHeading, Stack, useAction, useLeague } from '../ui'
 import {
   DEFAULT_PA_TIERS, DEFAULT_SCORING, SAMPLE_GAMES, SCORING_GROUPS, SCORING_NUMERIC_KEYS, calcPoints, toNum,
 } from '../lib/rules'
 
-const PRESETS = [
-  { label: 'Standard', rec: 0 },
-  { label: 'Half PPR', rec: 0.5 },
-  { label: 'Full PPR', rec: 1 },
-]
 const TOP = 9999 // the "anything higher" row
 
 const toRows = (tiers) => (tiers ?? []).map((t) => ({ max: String(t.max), pts: String(t.pts) }))
@@ -54,24 +49,22 @@ export default function ScoringEditor() {
   return (
     <Stack>
       <Card title="Scoring" subtitle="Points per stat. Every box accepts decimals, such as 0.04 per passing yard. Scores are calculated live from raw stats, so changes apply to every week at once.">
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <span className="text-sm text-muted">Reception value:</span>
-          {PRESETS.map((p) => (
-            <Button key={p.label} variant={parsed.rec === p.rec ? 'primary' : 'secondary'} small onClick={() => set('rec', String(p.rec))}>
-              {p.label}
-            </Button>
-          ))}
-        </div>
-
         <div className="space-y-5">
           {SCORING_GROUPS.map((g) => (
             <div key={g.title}>
-              <h3 className="mb-2 font-display text-base font-medium tracking-wide">{g.title}</h3>
+              <SectionHeading>{g.title}</SectionHeading>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {g.fields.map((f) => {
                   const v = parsed[f.key]
                   let hint
                   if (f.perYard && v > 0) hint = `1 point per ${Math.round((1 / v) * 100) / 100} yards`
+                  if (f.key === 'rec') {
+                    hint = v === 0 ? 'No points for catches (standard)'
+                      : v === 0.5 ? '0.5 points per reception (half PPR)'
+                      : v === 1 ? '1 point per reception (full PPR)'
+                      : `${v} points per reception`
+                  }
+                  if (f.key === 'pass_sack') hint = 'Use a negative number to take points away, such as -1. 0 means sacks don\'t count.'
                   if (f.fgYard && v > 0) {
                     hint = `A 47-yard field goal scores ${Math.round((parsed.fg + 47 * v) * 100) / 100} points`
                   }
@@ -142,7 +135,7 @@ function TierEditor({ title, unit, rows, setRows, optional = false, onReset }) {
   if (rows.length === 0) {
     return (
       <div>
-        <h3 className="mb-1 font-display text-base font-medium tracking-wide">{title}</h3>
+        <SectionHeading>{title}</SectionHeading>
         <p className="mb-2 text-sm text-muted">Not used.</p>
         {optional && (
           <Button
@@ -160,7 +153,7 @@ function TierEditor({ title, unit, rows, setRows, optional = false, onReset }) {
   let prev = -1
   return (
     <div>
-      <h3 className="mb-2 font-display text-base font-medium tracking-wide">{title}</h3>
+      <SectionHeading>{title}</SectionHeading>
       <ul className="space-y-2">
         {rows.map((r, i) => {
           const last = i === rows.length - 1
