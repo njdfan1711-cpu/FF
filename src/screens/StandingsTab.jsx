@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
-import { Badge, Button, Card, Empty, Select, Spinner, Stack, useLeague } from '../ui'
+import { Avatar, Badge, Button, Card, Empty, Select, Spinner, Stack, useLeague } from '../ui'
+import { useSeasons } from '../lib/seasons'
 
 const fmt = (v) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const record = (r) => `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ''}`
@@ -8,6 +9,7 @@ const record = (r) => `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ''}`
 export default function StandingsTab() {
   const { league, teams, myTeam } = useLeague()
   const [season, setSeason] = useState(league.current_season)
+  const seasons = useSeasons(league.id, league.current_season)
   const [standings, setStandings] = useState(null)
   const [results, setResults] = useState([])
   const [week, setWeek] = useState(null)
@@ -18,7 +20,7 @@ export default function StandingsTab() {
     try {
       const [s, r] = await Promise.all([
         supabase.from('v_standings').select('*').eq('league_id', league.id).eq('season', season),
-        supabase.from('v_matchup_results').select('*').eq('league_id', league.id).eq('season', season).order('week'),
+        supabase.from('v_matchup_results').select('*').eq('league_id', league.id).eq('season', season).is('bracket', null).order('week'),
       ])
       setStandings(unwrap(s))
       const rows = unwrap(r)
@@ -55,7 +57,7 @@ export default function StandingsTab() {
   const rows = teams.map((t) => {
     const s = byTeam.get(t.id)
     return {
-      id: t.id, name: t.name, owner: t.owner?.display_name,
+      id: t.id, name: t.name, owner: t.owner?.display_name, avatar: t.owner?.avatar_url,
       wins: s?.wins ?? 0, losses: s?.losses ?? 0, ties: s?.ties ?? 0,
       pf: Number(s?.points_for ?? 0), pa: Number(s?.points_against ?? 0),
     }
@@ -69,10 +71,10 @@ export default function StandingsTab() {
     <Stack>
       <Card
         title="Standings"
-        subtitle="Only finished NFL weeks count. A week is finished when every game that week is final."
+        subtitle={season === league.current_season ? 'Only finished NFL weeks count. Regular season only; playoffs are on the Playoffs tab.' : `Final regular-season standings for ${season}. Teams are shown with their current names.`}
         action={
           <Select aria-label="Season" value={season} onChange={(e) => setSeason(Number(e.target.value))} className="!w-auto">
-            {[league.current_season, league.current_season - 1].map((y) => <option key={y} value={y}>{y}</option>)}
+            {seasons.map((y) => <option key={y} value={y}>{y}{y === league.current_season ? ' (current)' : ''}</option>)}
           </Select>
         }
       >
@@ -93,8 +95,13 @@ export default function StandingsTab() {
                 <tr key={r.id} className={`border-b border-line/60 last:border-0 ${r.id === myTeam?.id ? 'bg-brand-soft/60' : ''}`}>
                   <td className="py-2.5 pr-2 font-display text-brand-dark">{i + 1}</td>
                   <td className="py-2.5 pr-3">
-                    <div className="font-medium">{r.name}</div>
-                    <div className="text-xs text-muted">{r.owner}</div>
+                    <div className="flex items-center gap-2">
+                      <Avatar url={r.avatar} name={r.owner ?? ''} size={28} />
+                      <div>
+                        <div className="font-medium">{r.name}</div>
+                        <div className="text-xs text-muted">{r.owner}</div>
+                      </div>
+                    </div>
                   </td>
                   <td className="py-2.5 pr-3 font-medium">{record(r)}</td>
                   <td className="py-2.5 pr-3 text-right tabular-nums">{fmt(r.pf)}</td>
@@ -106,7 +113,7 @@ export default function StandingsTab() {
         </div>
       </Card>
 
-      <Card title="Matchups" subtitle="Scores update live while games are on."
+      <Card title="Schedule and scores" subtitle={`${season} season. Pick a week to see every matchup. Scores update live while games are on.`}
         action={weeks.length > 0 && (
           <Select aria-label="Week" value={week ?? ''} onChange={(e) => setWeek(Number(e.target.value))} className="!w-auto">
             {weeks.map((w) => <option key={w} value={w}>Week {w}</option>)}
@@ -114,7 +121,7 @@ export default function StandingsTab() {
         )}
       >
         {weeks.length === 0 ? (
-          <Empty>No schedule yet. Your commissioner builds it in Commissioner tools, Schedule.</Empty>
+          <Empty>{season === league.current_season ? 'No schedule yet. Your commissioner builds it in Commissioner tools, Schedule.' : `No games were saved for ${season}.`}</Empty>
         ) : (
           <ul className="space-y-2">
             {thisWeek.map((m) => {

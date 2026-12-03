@@ -12,6 +12,11 @@ database/01_schema.sql                           tables, scoring, lineup lock, s
 database/03_rules_and_commissioner.sql           your keeper rules, draft order, commissioner tools
 database/04_scoring_schedule_draft.sql           team defense and kicker scoring, schedule, standings, draft room
 database/05_sacks_taken.sql                      points for a QB being sacked
+database/06_edit_draft_pick.sql                  commissioner can change a pick made by mistake
+database/07_draft_clock_and_reset.sql            exact pause/resume clock, shared server time, End and reset draft
+database/08_rush_attempts.sql                    points per rushing attempt (carry)
+database/09_profile_photos.sql                   profile photos (storage) and GM team renaming
+database/10_playoffs.sql                         two playoff brackets, re-seeding, consolation draft order
 database/02_cron_and_realtime.sql                the 30-second stats schedule and draft pick clock (run LAST)
 ```
 
@@ -21,8 +26,8 @@ database/02_cron_and_realtime.sql                the 30-second stats schedule an
 Then Project Settings → API and keep this tab open. You need three values: **Project URL**, **anon public key**, and the **service_role secret key**.
 
 **2. Create the tables.** Supabase → SQL Editor → New query. Paste all of `database/01_schema.sql`, Run.
-New query again, paste `database/03_rules_and_commissioner.sql`, Run. Then the same for `database/04_scoring_schedule_draft.sql` and `database/05_sacks_taken.sql`.
-Run `database/00_grants.sql` first (it lets the website read the tables; its last query should return no rows), then the rest in this order: 01, 03, 04, 05. **Don't run `02` yet**: it comes after the website is deployed (step 7). Each should say "Success". If not, send me the error.
+New query again, paste `database/03_rules_and_commissioner.sql`, Run. Then the same for `database/04_scoring_schedule_draft.sql`, then 05 through 10 in number order.
+Run `database/00_grants.sql` first (it lets the website read the tables; its last query should return no rows), then the rest in this order: 01, 03, 04, 05, 06, 07, 08, 09, 10. **Don't run `02` yet**: it comes after the website is deployed (step 7). Each should say "Success". If not, send me the error.
 
 **3. Put the code on GitHub.** Create a new private repository. Unzip this package, then on the repo page choose
 Add file → Upload files and drag in everything inside the folder (including the `api`, `server`, `src` and `database` folders),
@@ -82,10 +87,28 @@ move players between teams, drop, add) · NFL data (load players and schedule, p
 ## Draft room
 
 Draft tab: on-the-clock card with countdown, board (keepers highlighted), searchable available players, a personal queue that feeds auto-pick,
-and recent picks. The commissioner can start, pause, resume, undo and auto-pick. Updates arrive live. Flow: build the board → **Start draft**.
+and recent picks. Each section collapses and can be reordered (drag the grip, or use the arrows; saved per browser). The commissioner can start, pause, resume, undo, auto-pick, and change any made pick (click it on the board or use the pencil in Recent picks). Only the commissioner can pause, at any time. Updates arrive live. Flow: build the board → **Start draft**.
+
+## Playoffs (Playoffs tab)
+
+Needs exactly 12 teams. After the regular season: **Build playoffs** (commissioner). Championship bracket = finishers 1 to 6 (top 2 get a bye);
+consolation bracket = finishers 7 to 12 (7th and 8th get a bye and meet the winners of 9v12 and 10v11). Each bracket is re-seeded every round
+(best remaining seed plays the worst). Games are the 3 NFL weeks after the regular season. When a round is final, press **Advance to next round**.
+A tie goes to the better regular-season seed. Standings count regular-season games only.
+The consolation winner picks 1st next year. **Use as the next draft order** fills the Draft order screen: consolation bracket first (winner, runner-up,
+semifinal losers, round-1 losers), then the championship bracket (round-1 losers first, champion last). You can still edit the order afterward.
+
+## History
+
+The Standings and Playoffs tabs have a season dropdown listing every season that has games saved, so past standings, scores and brackets stay viewable.
+
+## Profile
+
+Profile tab: upload a profile photo (cropped square, stored in Supabase Storage), change your name, and rename your team any time.
 
 ## Scoring notes
 
+- Scoring includes points per carry, per reception, and for a QB being sacked (negative number to dock points).
 - Fractional points everywhere. A 47-yard field goal can score 4.7 (flat 0 plus 0.1 per yard).
 - Points allowed counts only the opponent's offensive points. Their defensive and special-teams scores and safeties don't count against your defense.
 

@@ -46,6 +46,19 @@ export function Card({ title, subtitle, action, children, className = '' }) {
   )
 }
 
+/** Round profile picture, or the person's initials when there is no photo. */
+export function Avatar({ url, name = '', size = 36 }) {
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?'
+  const box = { width: size, height: size, fontSize: Math.max(11, size * 0.4) }
+  return url ? (
+    <img src={url} alt="" style={box} className="shrink-0 rounded-full border border-line object-cover" />
+  ) : (
+    <span style={box} aria-hidden="true" className="inline-flex shrink-0 items-center justify-center rounded-full bg-brand-soft font-display text-brand-dark">
+      {initials}
+    </span>
+  )
+}
+
 /** Banner-style heading that makes each group of settings easy to spot: a filled pill plus a rule. */
 export function SectionHeading({ children }) {
   return (

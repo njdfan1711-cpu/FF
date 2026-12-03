@@ -8,7 +8,7 @@ export const DEFAULT_PA_TIERS = [
 
 export const DEFAULT_SCORING = {
   pass_yd: 0.04, pass_td: 4, pass_int: -2, pass_sack: 0,
-  rush_yd: 0.1, rush_td: 6,
+  rush_att: 0, rush_yd: 0.1, rush_td: 6,
   rec: 1, rec_yd: 0.1, rec_td: 6,
   fum_lost: -2,
   fg: 3, fg_yd: 0, fg_bonus_40: 0, fg_bonus_50: 0, fg_miss: -1, xp: 1,
@@ -29,6 +29,7 @@ export const SCORING_GROUPS = [
     { key: 'pass_sack', label: 'Sacked (QB)' },
   ] },
   { title: 'Rushing', fields: [
+    { key: 'rush_att', label: 'Rushing attempt (carry)' },
     { key: 'rush_yd', label: 'Rushing yard', perYard: true },
     { key: 'rush_td', label: 'Rushing touchdown' },
   ] },
@@ -67,8 +68,8 @@ export const SCORING_GROUPS = [
 export const SAMPLE_GAMES = [
   { name: 'QB: 312 yds, 3 TD, 1 INT, 3 sacked, 18 rush yds',
     s: { pass_yds: 312, pass_td: 3, pass_int: 1, pass_sacked: 3, rush_yds: 18 } },
-  { name: 'RB: 104 rush yds, 1 TD, 4 rec for 30 yds',
-    s: { rush_yds: 104, rush_td: 1, rec: 4, rec_yds: 30 } },
+  { name: 'RB: 22 carries, 104 rush yds, 1 TD, 4 rec for 30 yds',
+    s: { rush_att: 22, rush_yds: 104, rush_td: 1, rec: 4, rec_yds: 30 } },
   { name: 'WR: 8 rec, 121 yds, 2 TD',
     s: { rec: 8, rec_yds: 121, rec_td: 2 } },
   { name: 'K: one 47-yard field goal',
@@ -95,7 +96,7 @@ export function calcPoints(s, sc) {
   const x = (k) => n(s[k])
   let p =
     x('pass_yds') * g('pass_yd') + x('pass_td') * g('pass_td') + x('pass_int') * g('pass_int') + x('pass_sacked') * g('pass_sack') +
-    x('rush_yds') * g('rush_yd') + x('rush_td') * g('rush_td') +
+    x('rush_att') * g('rush_att') + x('rush_yds') * g('rush_yd') + x('rush_td') * g('rush_td') +
     x('rec') * g('rec') + x('rec_yds') * g('rec_yd') + x('rec_td') * g('rec_td') +
     x('fum_lost') * g('fum_lost') +
     x('fg_made') * g('fg') + x('fg_yds') * g('fg_yd') +

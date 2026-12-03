@@ -64,6 +64,10 @@ export default function ScoringEditor() {
                       : v === 1 ? '1 point per reception (full PPR)'
                       : `${v} points per reception`
                   }
+                  if (f.key === 'rush_att') {
+                    hint = v === 0 ? 'No points for carries'
+                      : `${v} point${v === 1 ? '' : 's'} per carry${v > 0 && v < 1 ? ` (1 point per ${+(1 / v).toFixed(2)} carries)` : ''}`
+                  }
                   if (f.key === 'pass_sack') hint = 'Use a negative number to take points away, such as -1. 0 means sacks don\'t count.'
                   if (f.fgYard && v > 0) {
                     hint = `A 47-yard field goal scores ${Math.round((parsed.fg + 47 * v) * 100) / 100} points`

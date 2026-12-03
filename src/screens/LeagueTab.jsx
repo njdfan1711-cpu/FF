@@ -1,4 +1,4 @@
-import { Badge, Card, Stack, useLeague } from '../ui'
+import { Avatar, Badge, Card, Stack, useLeague } from '../ui'
 import { rulesSummary } from '../lib/rules'
 
 export default function LeagueTab() {
@@ -11,9 +11,12 @@ export default function LeagueTab() {
         <ul className="divide-y divide-line">
           {teams.map((t) => (
             <li key={t.id} className="flex items-center justify-between gap-3 py-2.5">
-              <div className="min-w-0">
-                <div className="truncate font-medium">{t.name}</div>
-                <div className="truncate text-sm text-muted">{t.owner?.display_name}</div>
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar url={t.owner?.avatar_url} name={t.owner?.display_name ?? ''} />
+                <div className="min-w-0">
+                  <div className="truncate font-medium">{t.name}</div>
+                  <div className="truncate text-sm text-muted">{t.owner?.display_name}</div>
+                </div>
               </div>
               {roleOf(t.owner_id) === 'commissioner' && <Badge tone="brand">Commissioner</Badge>}
             </li>

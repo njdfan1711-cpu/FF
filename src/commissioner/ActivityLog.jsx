@@ -56,6 +56,13 @@ function describe(row) {
     case 'draft_started': return { title: `Started the ${d.season} draft`, lines: [] }
     case 'draft_paused': return { title: 'Paused the draft', lines: [] }
     case 'draft_resumed': return { title: 'Resumed the draft', lines: [] }
+    case 'draft_pick_edited': return {
+      title: `Changed ${d.team}'s pick`,
+      lines: [`Round ${d.round}${d.overall ? `, pick ${d.overall} overall` : ''}: ${d.from} to ${d.to}`],
+    }
+    case 'draft_reset': return { title: `Ended and reset the ${d.season} draft`, lines: [`${d.picks_cleared} pick(s) cleared`] }
+    case 'playoffs_built': return { title: `Built the ${d.season} playoffs`, lines: [] }
+    case 'playoffs_advanced': return { title: `Advanced the ${d.season} playoffs`, lines: [`${d.games} new game(s)`] }
     case 'draft_pick_undone': return { title: 'Undid the last draft pick', lines: [] }
     case 'role_changed': return { title: `${d.member} is now a ${d.role}`, lines: [] }
     default: return { title: row.action.replace(/_/g, ' '), lines: [] }

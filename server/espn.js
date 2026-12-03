@@ -15,7 +15,7 @@ const BASE = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl'
 
 export const STAT_KEYS = [
   'pass_yds', 'pass_td', 'pass_int', 'pass_sacked',
-  'rush_yds', 'rush_td',
+  'rush_att', 'rush_yds', 'rush_td',
   'rec', 'rec_yds', 'rec_td',
   'fum_lost',
   'fg_made', 'fg_att', 'xp_made',
@@ -148,7 +148,7 @@ export const defName = (teamName) => `${teamName} D/ST`
 const blank = (player_id) => ({
   player_id,
   pass_yds: 0, pass_td: 0, pass_int: 0, pass_sacked: 0,
-  rush_yds: 0, rush_td: 0,
+  rush_att: 0, rush_yds: 0, rush_td: 0,
   rec: 0, rec_yds: 0, rec_td: 0,
   fum_lost: 0,
   fg_made: 0, fg_att: 0, xp_made: 0,
@@ -242,7 +242,7 @@ export function parseBoxscore(json) {
             s.pass_sacked = num(String(get('SACKS') ?? '0').split('-')[0])
             break
           case 'rushing':
-            s.rush_yds = num(get('YDS')); s.rush_td = num(get('TD'))
+            s.rush_att = num(get('CAR')); s.rush_yds = num(get('YDS')); s.rush_td = num(get('TD'))
             break
           case 'receiving':
             s.rec = num(get('REC')); s.rec_yds = num(get('YDS')); s.rec_td = num(get('TD'))

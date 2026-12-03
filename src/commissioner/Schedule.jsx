@@ -65,8 +65,9 @@ export default function Schedule() {
         subtitle="Everyone plays everyone in turn (round robin). If there are more weeks than opponents, the cycle repeats. With an odd number of teams, one team has a bye each week."
         action={
           <Select aria-label="Season" value={season} onChange={(e) => setSeason(Number(e.target.value))} className="!w-auto">
-            <option value={league.current_season}>{league.current_season}</option>
-            <option value={league.current_season + 1}>{league.current_season + 1}</option>
+            {[league.current_season + 1, league.current_season, league.current_season - 1, league.current_season - 2].map((y) => (
+              <option key={y} value={y}>{y}</option>
+            ))}
           </Select>
         }
       >

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
-import { Badge, Button, LeagueContext, Notice, Select, Spinner, Tabs } from '../ui'
+import { Avatar, Badge, Button, LeagueContext, Notice, Select, Spinner, Tabs } from '../ui'
 import LeagueTab from './LeagueTab'
 import StandingsTab from './StandingsTab'
+import PlayoffsTab from './PlayoffsTab'
+import ProfileTab from './ProfileTab'
 import DraftTab from './DraftTab'
 import KeepersTab from './KeepersTab'
 import CommissionerTools from '../commissioner/CommissionerTools'
@@ -16,8 +18,8 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
     try {
       const [league, teams, members] = await Promise.all([
         supabase.from('leagues').select('*').eq('id', leagueId).single(),
-        supabase.from('teams').select('*, owner:profiles(display_name)').eq('league_id', leagueId).order('created_at'),
-        supabase.from('league_members').select('user_id, role, profiles(display_name)').eq('league_id', leagueId),
+        supabase.from('teams').select('*, owner:profiles(display_name, avatar_url)').eq('league_id', leagueId).order('created_at'),
+        supabase.from('league_members').select('user_id, role, profiles(display_name, avatar_url)').eq('league_id', leagueId),
       ])
       setData({ league: unwrap(league), teams: unwrap(teams), members: unwrap(members) })
       setError('')
@@ -47,8 +49,10 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
   const tabs = [
     { id: 'league', label: 'League' },
     { id: 'standings', label: 'Standings' },
+    { id: 'playoffs', label: 'Playoffs' },
     { id: 'draft', label: 'Draft' },
     { id: 'keepers', label: 'Keepers' },
+    { id: 'profile', label: 'Profile' },
     ...(isCommissioner ? [{ id: 'commissioner', label: 'Commissioner tools' }] : []),
   ]
   const current = tabs.some((t) => t.id === tab) ? tab : 'league'
@@ -57,11 +61,14 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
     <LeagueContext.Provider value={ctx}>
       <div className="mx-auto max-w-3xl p-4 sm:p-6">
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar url={myTeam?.owner?.avatar_url} name={myTeam?.owner?.display_name ?? ''} size={44} />
+            <div className="min-w-0">
             <h1 className="truncate font-display text-2xl font-medium tracking-wide">{data.league.name}</h1>
             <div className="mt-1 flex items-center gap-2 text-sm text-muted">
               <Badge tone="brand">{data.league.current_season} season</Badge>
               {myTeam && <span className="truncate">{myTeam.name}</span>}
+            </div>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -86,8 +93,10 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
 
         {current === 'league' && <LeagueTab />}
         {current === 'standings' && <StandingsTab />}
+        {current === 'playoffs' && <PlayoffsTab />}
         {current === 'draft' && <DraftTab />}
         {current === 'keepers' && <KeepersTab />}
+        {current === 'profile' && <ProfileTab />}
         {current === 'commissioner' && <CommissionerTools />}
       </div>
     </LeagueContext.Provider>
