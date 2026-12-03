@@ -44,7 +44,6 @@ export default function PlayoffsTab() {
   const nameOf = (id) => teams.find((t) => t.id === id)?.name ?? 'Team'
   const seedOf = (id) => seeds.find((s) => s.team_id === id)
   const built = seeds.length > 0
-  const reg = league.regular_season_weeks
 
   const build = (force) => {
     if (built && !window.confirm('Rebuild the playoffs? Every playoff game for this season is replaced.')) return
@@ -108,7 +107,7 @@ export default function PlayoffsTab() {
       {error && <Notice tone="error">{error}</Notice>}
       <Card
         title="Playoffs"
-        subtitle={`Playoff games are NFL weeks ${reg + 1} to ${reg + 3}. The bracket is re-seeded each round, and a tie goes to the better regular-season seed.`}
+        subtitle="Playoff games are NFL weeks 15, 16 and 17 (the championship is week 17). The bracket is re-seeded each round, and a tie goes to the better regular-season seed."
         action={
           <Select aria-label="Season" value={season} onChange={(e) => setSeason(Number(e.target.value))} className="!w-auto">
             {seasons.map((y) => <option key={y} value={y}>{y}{y === league.current_season ? ' (current)' : ''}</option>)}

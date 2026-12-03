@@ -10,6 +10,8 @@ export default function StandingsTab() {
   const { league, teams, myTeam } = useLeague()
   const [season, setSeason] = useState(league.current_season)
   const seasons = useSeasons(league.id, league.current_season)
+  const [budget, setBudget] = useState(new Map())
+  const [moves, setMoves] = useState(new Map())
   const [standings, setStandings] = useState(null)
   const [results, setResults] = useState([])
   const [week, setWeek] = useState(null)
@@ -18,10 +20,14 @@ export default function StandingsTab() {
 
   const load = useCallback(async () => {
     try {
-      const [s, r] = await Promise.all([
+      const [s, r, bu, mv] = await Promise.all([
         supabase.from('v_standings').select('*').eq('league_id', league.id).eq('season', season),
         supabase.from('v_matchup_results').select('*').eq('league_id', league.id).eq('season', season).is('bracket', null).order('week'),
+        supabase.from('v_team_budget').select('team_id, remaining').eq('league_id', league.id).eq('season', season),
+        supabase.from('v_team_moves').select('team_id, moves').eq('league_id', league.id).eq('season', season),
       ])
+      setBudget(new Map((bu.data ?? []).map((x) => [x.team_id, x.remaining])))
+      setMoves(new Map((mv.data ?? []).map((x) => [x.team_id, x.moves])))
       setStandings(unwrap(s))
       const rows = unwrap(r)
       setResults(rows)
@@ -58,6 +64,7 @@ export default function StandingsTab() {
     const s = byTeam.get(t.id)
     return {
       id: t.id, name: t.name, owner: t.owner?.display_name, avatar: t.owner?.avatar_url,
+      budget: budget.get(t.id) ?? league.waiver_budget ?? 100, moves: moves.get(t.id) ?? 0,
       wins: s?.wins ?? 0, losses: s?.losses ?? 0, ties: s?.ties ?? 0,
       pf: Number(s?.points_for ?? 0), pa: Number(s?.points_against ?? 0),
     }
@@ -87,7 +94,9 @@ export default function StandingsTab() {
                 <th className="py-2 pr-3 font-medium">Team</th>
                 <th className="py-2 pr-3 font-medium">Record</th>
                 <th className="py-2 pr-3 text-right font-medium">Points for</th>
-                <th className="py-2 text-right font-medium">Points against</th>
+                <th className="py-2 pr-3 text-right font-medium">Points against</th>
+                {league.waiver_blind_bid && <th className="py-2 pr-3 text-right font-medium">Budget</th>}
+                <th className="py-2 text-right font-medium">Moves</th>
               </tr>
             </thead>
             <tbody>
@@ -105,7 +114,9 @@ export default function StandingsTab() {
                   </td>
                   <td className="py-2.5 pr-3 font-medium">{record(r)}</td>
                   <td className="py-2.5 pr-3 text-right tabular-nums">{fmt(r.pf)}</td>
-                  <td className="py-2.5 text-right tabular-nums">{fmt(r.pa)}</td>
+                  <td className="py-2.5 pr-3 text-right tabular-nums">{fmt(r.pa)}</td>
+                  {league.waiver_blind_bid && <td className="py-2.5 pr-3 text-right tabular-nums">{r.budget}</td>}
+                  <td className="py-2.5 text-right tabular-nums">{r.moves}</td>
                 </tr>
               ))}
             </tbody>

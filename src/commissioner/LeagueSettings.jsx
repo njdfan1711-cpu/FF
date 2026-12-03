@@ -63,7 +63,7 @@ export default function LeagueSettings() {
             </Field>
             <Field label="Number of teams"><NumInput step="1" value={numTeams} onChange={setNumTeams} /></Field>
             <Field label="Draft rounds"><NumInput step="1" value={rounds} onChange={setRounds} /></Field>
-            <Field label="Regular season weeks"><NumInput step="1" min="1" max="18" value={regWeeks} onChange={setRegWeeks} /></Field>
+            <Field label="Regular season weeks" hint="Up to 14. The playoffs are NFL weeks 15 to 17."><NumInput step="1" min="1" max="14" value={regWeeks} onChange={setRegWeeks} /></Field>
             <Field label="Draft pick clock (seconds)" hint="0 turns the clock off. When it runs out, the pick is made automatically.">
               <NumInput step="1" min="0" value={clock} onChange={setClock} />
             </Field>

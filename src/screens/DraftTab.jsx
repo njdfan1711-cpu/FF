@@ -126,7 +126,7 @@ export default function DraftTab() {
       const [st, pk, od, qu] = await Promise.all([
         supabase.from('draft_state').select('*').eq('league_id', league.id).eq('season', season).maybeSingle(),
         supabase.from('draft_picks')
-          .select('id, round, pick_in_round, overall, team_id, player_id, is_keeper, players(full_name, position, nfl_team)')
+          .select('id, round, pick_in_round, overall, team_id, original_team_id, player_id, is_keeper, players(full_name, position, nfl_team)')
           .eq('league_id', league.id).eq('season', season).order('round').order('pick_in_round'),
         supabase.from('draft_order').select('team_id, position').eq('league_id', league.id).eq('season', season).order('position'),
         myTeam
@@ -213,7 +213,7 @@ export default function DraftTab() {
     const done = list.filter((p) => p.player_id && !p.is_keeper && p.overall != null)
       .sort((a, b) => b.overall - a.overall)
     const teamIds = order.length ? order.map((o) => o.team_id) : teams.map((t) => t.id)
-    const cell = new Map(list.map((p) => [`${p.round}:${p.team_id}`, p]))
+    const cell = new Map(list.map((p) => [`${p.round}:${p.original_team_id ?? p.team_id}`, p]))
     const rounds = list.length ? Math.max(...list.map((p) => p.round)) : league.draft_rounds
     return { current, done, teamIds, cell, rounds, hasBoard: list.some((p) => p.overall != null) }
   }, [picks, order, teams, league.draft_rounds])
@@ -399,6 +399,9 @@ export default function DraftTab() {
                     ) : p?.overall ? (
                       <div className="pt-1 text-[10px] text-muted">#{p.overall}</div>
                     ) : null}
+                    {p && p.original_team_id && p.original_team_id !== p.team_id && (
+                      <div className="text-[10px] font-medium text-brand-dark">→ {teamName(p.team_id)}</div>
+                    )}
                   </td>
                 )
               })}

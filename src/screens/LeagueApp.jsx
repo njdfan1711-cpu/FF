@@ -4,6 +4,10 @@ import { Avatar, Badge, Button, LeagueContext, Notice, Select, Spinner, Tabs } f
 import LeagueTab from './LeagueTab'
 import StandingsTab from './StandingsTab'
 import PlayoffsTab from './PlayoffsTab'
+import TeamTab from './TeamTab'
+import MatchupTab from './MatchupTab'
+import FreeAgentsTab from './FreeAgentsTab'
+import TradesTab from './TradesTab'
 import ProfileTab from './ProfileTab'
 import DraftTab from './DraftTab'
 import KeepersTab from './KeepersTab'
@@ -48,10 +52,14 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
 
   const tabs = [
     { id: 'league', label: 'League' },
+    { id: 'team', label: 'Team' },
+    { id: 'matchup', label: 'Matchup' },
     { id: 'standings', label: 'Standings' },
     { id: 'playoffs', label: 'Playoffs' },
     { id: 'draft', label: 'Draft' },
     { id: 'keepers', label: 'Keepers' },
+    { id: 'freeagents', label: 'Free agents' },
+    { id: 'trades', label: 'Trades' },
     { id: 'profile', label: 'Profile' },
     ...(isCommissioner ? [{ id: 'commissioner', label: 'Commissioner tools' }] : []),
   ]
@@ -92,10 +100,14 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
         <Tabs tabs={tabs} value={current} onChange={setTab} className="mb-4" />
 
         {current === 'league' && <LeagueTab />}
+        {current === 'team' && <TeamTab />}
+        {current === 'matchup' && <MatchupTab />}
         {current === 'standings' && <StandingsTab />}
         {current === 'playoffs' && <PlayoffsTab />}
         {current === 'draft' && <DraftTab />}
         {current === 'keepers' && <KeepersTab />}
+        {current === 'freeagents' && <FreeAgentsTab />}
+        {current === 'trades' && <TradesTab />}
         {current === 'profile' && <ProfileTab />}
         {current === 'commissioner' && <CommissionerTools />}
       </div>

@@ -17,6 +17,10 @@ database/07_draft_clock_and_reset.sql            exact pause/resume clock, share
 database/08_rush_attempts.sql                    points per rushing attempt (carry)
 database/09_profile_photos.sql                   profile photos (storage) and GM team renaming
 database/10_playoffs.sql                         two playoff brackets, re-seeding, consolation draft order
+database/11_lineups_and_calendar.sql             NFL week/lock calendar, weekly lineups, playoffs moved to weeks 15-17
+database/12_free_agents_and_waivers.sql          free agency, optional blind bids and budget, moves
+database/13_trades.sql                           trades (players and picks) with commissioner approval
+database/14_weekly_schedule.sql                  weekly rollover job (run LAST, once, like 02)
 database/02_cron_and_realtime.sql                the 30-second stats schedule and draft pick clock (run LAST)
 ```
 
@@ -26,8 +30,8 @@ database/02_cron_and_realtime.sql                the 30-second stats schedule an
 Then Project Settings → API and keep this tab open. You need three values: **Project URL**, **anon public key**, and the **service_role secret key**.
 
 **2. Create the tables.** Supabase → SQL Editor → New query. Paste all of `database/01_schema.sql`, Run.
-New query again, paste `database/03_rules_and_commissioner.sql`, Run. Then the same for `database/04_scoring_schedule_draft.sql`, then 05 through 10 in number order.
-Run `database/00_grants.sql` first (it lets the website read the tables; its last query should return no rows), then the rest in this order: 01, 03, 04, 05, 06, 07, 08, 09, 10. **Don't run `02` yet**: it comes after the website is deployed (step 7). Each should say "Success". If not, send me the error.
+New query again, paste `database/03_rules_and_commissioner.sql`, Run. Then the same for `database/04_scoring_schedule_draft.sql`, then 05 through 13 in number order. Run `14` last (it needs the same pg_cron extension as `02`).
+Run `database/00_grants.sql` first (it lets the website read the tables; its last query should return no rows), then the rest in this order: 01, 03, 04, 05 to 13 in order. **Don't run `02` yet**: it comes after the website is deployed (step 7). Each should say "Success". If not, send me the error.
 
 **3. Put the code on GitHub.** Create a new private repository. Unzip this package, then on the repo page choose
 Add file → Upload files and drag in everything inside the folder (including the `api`, `server`, `src` and `database` folders),
@@ -93,10 +97,29 @@ and recent picks. Each section collapses and can be reordered (drag the grip, or
 
 Needs exactly 12 teams. After the regular season: **Build playoffs** (commissioner). Championship bracket = finishers 1 to 6 (top 2 get a bye);
 consolation bracket = finishers 7 to 12 (7th and 8th get a bye and meet the winners of 9v12 and 10v11). Each bracket is re-seeded every round
-(best remaining seed plays the worst). Games are the 3 NFL weeks after the regular season. When a round is final, press **Advance to next round**.
+(best remaining seed plays the worst). Games are NFL weeks 15, 16 and 17 (the regular season is weeks 1 to 14). When a round is final, press **Advance to next round**.
 A tie goes to the better regular-season seed. Standings count regular-season games only.
 The consolation winner picks 1st next year. **Use as the next draft order** fills the Draft order screen: consolation bracket first (winner, runner-up,
 semifinal losers, round-1 losers), then the championship bracket (round-1 losers first, champion last). You can still edit the order afterward.
+
+## Team and Matchup
+
+**Team** tab: your roster for any week. Pick a slot for each player and Save. **Matchup** tab: any week's head-to-head, starters on top and bench below.
+A player is **locked** from his game's kickoff until **Tuesday 12:00 AM Eastern**, when the NFL week turns over. Locked players can't be moved in a lineup,
+dropped, bid on, or traded. Lineups copy forward to each new week automatically. Roster size = the total of every slot on the Lineup slots screen (make it 16).
+
+## Free agents and waivers
+
+Commissioner tools -> **Waivers**: turn **blind bidding** on or off, set the budget (default 100 per GM per season) and the max picks a team can hold (16).
+Off: add a free agent right away (first come, first served). On: GMs place secret bids; bids settle Tuesday 12:00 AM Eastern (highest bid wins, a tie goes to the earlier bid).
+Standings shows **Budget** (when bidding is on) and **Moves** (every add/drop and trade counts as a move).
+GMs can no longer add or drop players any other way, so locks, limits and moves can't be bypassed.
+
+## Trades
+
+Trades tab: a GM offers players and/or draft picks, the other GM accepts, then the commissioner approves. Nothing moves until approval.
+After a trade neither team may be over the roster limit or hold more than the max draft picks for the upcoming draft. Traded picks show on the draft board as "-> new owner".
+If a team trades a pick and later keeps a player in that same round, the keeper takes that slot. Check the board.
 
 ## History
 
@@ -114,6 +137,5 @@ Profile tab: upload a profile photo (cropped square, stored in Supabase Storage)
 
 ## Not built yet
 
-- Weekly lineup screen (standings and scores show 0 until lineups exist)
 - Playoffs, waivers and owner-to-owner trades
 - Nothing has run against a live Supabase project yet, so expect to report a few first-run issues
