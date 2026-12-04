@@ -11,7 +11,7 @@ export const DEFAULT_SCORING = {
   rush_att: 0, rush_yd: 0.1, rush_td: 6,
   rec: 1, rec_yd: 0.1, rec_td: 6,
   fum_lost: -2,
-  fg: 3, fg_yd: 0, fg_bonus_40: 0, fg_bonus_50: 0, fg_miss: -1, xp: 1,
+  fg: 3, fg_yd: 0, fg_bonus_40: 0, fg_bonus_50: 0, fg_miss: -1, xp: 1, xp_miss: 0,
   bonus_pass_300: 0, bonus_rush_100: 0, bonus_rec_100: 0,
   def_sack: 1, def_int: 2, def_fum_rec: 2, def_safety: 2, def_td: 6, st_td: 6, def_blocked_kick: 2,
   def_pa_tiers: DEFAULT_PA_TIERS,
@@ -45,6 +45,7 @@ export const SCORING_GROUPS = [
     { key: 'fg_bonus_50', label: 'Field goal of 50+ yards, bonus' },
     { key: 'fg_miss', label: 'Field goal missed' },
     { key: 'xp', label: 'Extra point made' },
+    { key: 'xp_miss', label: 'Extra point missed' },
   ] },
   { title: 'Team defense', fields: [
     { key: 'def_sack', label: 'Sack' },
@@ -76,6 +77,8 @@ export const SAMPLE_GAMES = [
     s: { fg_made: 1, fg_att: 1, fg_yds: 47 } },
   { name: 'K: 3 of 4 FG (47, 32, 52 yds), 2 XP',
     s: { fg_made: 3, fg_att: 4, fg_yds: 131, fg_40_49: 1, fg_50_plus: 1, xp_made: 2 } },
+  { name: 'K: 2 of 3 extra points',
+    s: { xp_made: 2, xp_att: 3 } },
   { name: 'D/ST: 3 sacks, 1 INT, 1 fumble rec, 13 pts and 301 yds allowed',
     s: { def_sacks: 3, def_int: 1, def_fum_rec: 1, def_pts_allowed: 13, def_yds_allowed: 301 } },
   { name: 'D/ST: shutout, 2.5 sacks, 1 defensive TD',
@@ -101,7 +104,7 @@ export function calcPoints(s, sc) {
     x('fum_lost') * g('fum_lost') +
     x('fg_made') * g('fg') + x('fg_yds') * g('fg_yd') +
     x('fg_40_49') * g('fg_bonus_40') + x('fg_50_plus') * g('fg_bonus_50') +
-    (x('fg_att') - x('fg_made')) * g('fg_miss') + x('xp_made') * g('xp') +
+    (x('fg_att') - x('fg_made')) * g('fg_miss') + x('xp_made') * g('xp') + Math.max(x('xp_att') - x('xp_made'), 0) * g('xp_miss') +
     x('def_sacks') * g('def_sack') + x('def_int') * g('def_int') + x('def_fum_rec') * g('def_fum_rec') +
     x('def_safeties') * g('def_safety') + x('def_tds') * g('def_td') + x('st_tds') * g('st_td') +
     x('def_blocked_kicks') * g('def_blocked_kick')

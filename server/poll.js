@@ -4,9 +4,11 @@
 //   3. writes ONLY rows that actually changed, so Realtime clients aren't spammed with no-op updates.
 
 import { fetchGameStats, fetchScoreboard, STAT_KEYS } from './espn.js'
+import { refreshInjuries } from './sync.js'
 
 const IDLE_REFRESH_MIN = 30   // on quiet days, refresh the scoreboard only this often
 const PRE_GAME_LEAD_MIN = 10  // start polling this long before kickoff
+const INJURY_REFRESH_MIN = 60 // injury flags (Q / D / O / IR / SUSP) are refreshed at most this often
 const LOOKBACK_HOURS = 48     // how far back an unfinished game is still worth resolving
 
 function check(res, what) {
@@ -98,6 +100,16 @@ export async function run(sb, body = {}, now = Date.now()) {
       errors.push(`game ${needStats[i].id}: ${r.reason?.message || r.reason}`)
     }
   })
+  // --- 5. Injury / suspension flags: at most once an hour, and never allowed to break scoring ---
+  if (!force) {
+    try {
+      const ps = check(await sb.from('poll_state').select('last_injuries_at').eq('id', 1).maybeSingle(), 'read injury time')
+      const last = ps?.last_injuries_at ? Date.parse(ps.last_injuries_at) : 0
+      if (now - last >= INJURY_REFRESH_MIN * 60e3) await refreshInjuries(sb, now)
+    } catch (e) {
+      warnings.push(`injury flags not refreshed: ${e?.message || e}`)
+    }
+  }
   if (errors.length) console.error(errors.join('\n'))
 
   return {

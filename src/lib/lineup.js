@@ -3,12 +3,24 @@ export const SLOT_ORDER = [...STARTER_SLOTS, 'BN', 'IR']
 export const SLOT_LABEL = { BN: 'Bench', IR: 'IR' }
 
 /** Slots a player of this position may be placed in. */
-export function eligibleSlots(position) {
+export function eligibleSlots(position, irEnabled = false) {
   const s = []
   if (STARTER_SLOTS.includes(position) && position !== 'FLEX') s.push(position)
   if (['RB', 'WR', 'TE'].includes(position)) s.push('FLEX')
-  s.push('BN', 'IR')
+  s.push('BN')
+  if (irEnabled) s.push('IR')
   return s
+}
+
+/** Roster limit = every slot added up. The IR slot only counts while the commissioner has IR turned on. */
+export const rosterLimit = (league) =>
+  Object.entries(league?.roster_slots ?? {}).reduce((t, [k, n]) => t + (k === 'IR' && !league?.ir_enabled ? 0 : Number(n) || 0), 0)
+
+/** "Brock Purdy" -> "B. Purdy"; team defenses keep their full name. */
+export function shortName(full, position) {
+  if (!full || position === 'DEF') return full ?? ''
+  const parts = full.trim().split(/\s+/)
+  return parts.length < 2 ? full : `${parts[0][0]}. ${parts.slice(1).join(' ')}`
 }
 
 /** ["QB","RB","RB","WR",...] from the league's slot counts, in display order. */

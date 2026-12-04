@@ -33,6 +33,7 @@ export default function NflData() {
   const schedule = useAction()
   const pull = useAction()
   const rank = useAction()
+  const injuries = useAction()
 
   const go = (act, key, payload, msg) => act.run(async () => {
     setOut((o) => ({ ...o, [key]: null }))
@@ -87,6 +88,14 @@ export default function NflData() {
           {pull.busy ? 'Pulling…' : 'Pull stats for this week'}
         </Button>
         <Result data={out.pull} />
+      </Card>
+
+      <Card title="Injury and suspension flags" subtitle="Updates the red Q / D / O / IR / SUSP pills from ESPN's injury report. This also runs by itself about once an hour while the site is being polled, so you only need this to refresh right now.">
+        <ActionStatus error={injuries.error} done={injuries.done} />
+        <Button onClick={() => go(injuries, 'injuries', { action: 'refreshInjuries' }, 'Injury flags updated')} disabled={injuries.busy}>
+          {injuries.busy ? 'Updating…' : 'Refresh injury flags'}
+        </Button>
+        <Result data={out.injuries} />
       </Card>
 
       <Card title="4. Player rankings (optional)" subtitle="Paste one player per line as “Name, rank”. Lower numbers show first in the draft room and are used when the pick clock auto-picks. Team defenses are named like “Kansas City Chiefs D/ST”.">

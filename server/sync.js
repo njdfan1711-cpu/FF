@@ -2,7 +2,7 @@
 //   syncPlayers  - every team's fantasy-relevant roster + a "D/ST" row per team (the draftable player pool)
 //   syncSchedule - the whole regular-season NFL schedule (so weeks can be detected as finished)
 
-import { defId, defName, fetchRoster, fetchScoreboard, fetchTeams } from './espn.js'
+import { defId, defName, fetchInjuries, fetchRoster, fetchScoreboard, fetchTeams } from './espn.js'
 
 function check(res, what) {
   if (res.error) throw new Error(`${what}: ${res.error.message}`)
@@ -66,4 +66,41 @@ export async function syncSchedule(sb, year) {
     check(await sb.from('nfl_games').upsert(part.map((g) => ({ ...g, updated_at: new Date().toISOString() })), { onConflict: 'id' }), 'upsert games')
   }
   return { year, gamesFound: list.length, written: toWrite.length, errors }
+}
+
+/**
+ * Refreshes the red-pill flags (Q / D / O / IR / PUP / SUSP) from ESPN's injury report.
+ * Players who are no longer on the report are cleared. If ESPN returns nothing at all, nothing is changed.
+ */
+export async function refreshInjuries(sb, now = Date.now()) {
+  const list = await fetchInjuries()
+  if (list.length === 0) throw new Error('ESPN returned no injury data, so nothing was changed')
+  const stamp = new Date(now).toISOString()
+
+  const flagged = new Map(list.filter((x) => x.status).map((x) => [x.id, x]))
+  const ids = [...flagged.keys()]
+
+  const have = []
+  for (const part of chunk(ids, 150)) {
+    have.push(...(check(await sb.from('players').select('id,full_name,position,nfl_team').in('id', part), 'read players') || []))
+  }
+  const rows = have.map((p) => ({ ...p, injury_status: flagged.get(p.id).status, injury_note: flagged.get(p.id).note, updated_at: stamp }))
+  for (const part of chunk(rows, 300)) {
+    check(await sb.from('players').upsert(part, { onConflict: 'id' }), 'save injury flags')
+  }
+
+  const current = check(await sb.from('players').select('id').not('injury_status', 'is', null), 'read flagged players') || []
+  const stale = current.map((r) => r.id).filter((id) => !flagged.has(id))
+  for (const part of chunk(stale, 150)) {
+    check(await sb.from('players').update({ injury_status: null, injury_note: null, updated_at: stamp }).in('id', part), 'clear injury flags')
+  }
+  check(await sb.from('poll_state').update({ last_injuries_at: stamp }).eq('id', 1), 'record injury refresh')
+
+  const count = (code) => rows.filter((r) => r.injury_status === code).length
+  return {
+    reportEntries: list.length, flagged: rows.length, cleared: stale.length,
+    notInPlayerPool: ids.length - have.length,
+    questionable: count('Q'), doubtful: count('D'), out: count('O'),
+    injuredReserve: count('IR'), pup: count('PUP'), suspended: count('SUSP'),
+  }
 }

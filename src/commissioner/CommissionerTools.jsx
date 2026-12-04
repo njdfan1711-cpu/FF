@@ -6,6 +6,7 @@ import RosterRules from './RosterRules'
 import KeeperRules from './KeeperRules'
 import DraftOrder from './DraftOrder'
 import TeamRosters from './TeamRosters'
+import PastLineups from './PastLineups'
 import Members from './Members'
 import Schedule from './Schedule'
 import WaiverSettings from './WaiverSettings'
@@ -21,6 +22,7 @@ const SECTIONS = [
   { id: 'schedule', label: 'Schedule', Component: Schedule },
   { id: 'draft', label: 'Draft order', Component: DraftOrder },
   { id: 'rosters', label: 'Team rosters', Component: TeamRosters },
+  { id: 'pastlineups', label: 'Past lineups', Component: PastLineups },
   { id: 'nfl', label: 'NFL data', Component: NflData },
   { id: 'members', label: 'Members', Component: Members },
   { id: 'activity', label: 'Activity', Component: ActivityLog },

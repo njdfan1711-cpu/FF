@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
 import { ActionStatus, Badge, Button, Card, Empty, Notice, Select, Spinner, Stack, TextInput, useAction, useLeague } from '../ui'
+import { rosterLimit } from '../lib/lineup'
 
 const STATUS = {
   pending_partner: ['Waiting for the other GM', 'gold'],
@@ -26,7 +27,7 @@ export default function TradesTab() {
   const act = useAction()
 
   const maxPicks = league.max_picks_per_team ?? 16
-  const limit = Object.values(league.roster_slots ?? {}).reduce((s, n) => s + Number(n), 0)
+  const limit = rosterLimit(league)
   const nameOf = (id) => teams.find((t) => t.id === id)?.name ?? 'Team'
 
   const load = useCallback(async () => {

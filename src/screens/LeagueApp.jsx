@@ -6,7 +6,7 @@ import StandingsTab from './StandingsTab'
 import PlayoffsTab from './PlayoffsTab'
 import TeamTab from './TeamTab'
 import MatchupTab from './MatchupTab'
-import FreeAgentsTab from './FreeAgentsTab'
+import PlayersTab from './PlayersTab'
 import TradesTab from './TradesTab'
 import ProfileTab from './ProfileTab'
 import DraftTab from './DraftTab'
@@ -58,7 +58,7 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
     { id: 'playoffs', label: 'Playoffs' },
     { id: 'draft', label: 'Draft' },
     { id: 'keepers', label: 'Keepers' },
-    { id: 'freeagents', label: 'Free agents' },
+    { id: 'players', label: 'Players' },
     { id: 'trades', label: 'Trades' },
     { id: 'profile', label: 'Profile' },
     ...(isCommissioner ? [{ id: 'commissioner', label: 'Commissioner tools' }] : []),
@@ -106,7 +106,7 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
         {current === 'playoffs' && <PlayoffsTab />}
         {current === 'draft' && <DraftTab />}
         {current === 'keepers' && <KeepersTab />}
-        {current === 'freeagents' && <FreeAgentsTab />}
+        {current === 'players' && <PlayersTab />}
         {current === 'trades' && <TradesTab />}
         {current === 'profile' && <ProfileTab />}
         {current === 'commissioner' && <CommissionerTools />}

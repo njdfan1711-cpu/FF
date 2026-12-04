@@ -18,7 +18,7 @@ export const STAT_KEYS = [
   'rush_att', 'rush_yds', 'rush_td',
   'rec', 'rec_yds', 'rec_td',
   'fum_lost',
-  'fg_made', 'fg_att', 'xp_made',
+  'fg_made', 'fg_att', 'xp_made', 'xp_att',
   'fg_yds', 'fg_40_49', 'fg_50_plus',
   'def_sacks', 'def_int', 'def_fum_rec', 'def_safeties', 'def_tds', 'st_tds', 'def_blocked_kicks',
   'def_pts_allowed', 'def_yds_allowed',
@@ -61,6 +61,11 @@ export async function fetchGameStats(gameId) {
 
 export async function fetchTeams() {
   return parseTeams(await getJson(`${BASE}/teams?limit=40`))
+}
+
+/** League-wide injury report -> [{ id, status, note }] (status is Q / D / O / IR / PUP / SUSP). */
+export async function fetchInjuries() {
+  return parseInjuries(await getJson(`${BASE}/injuries`))
 }
 
 export async function fetchRoster(teamId, abbr) {
@@ -142,6 +147,34 @@ export function parseRoster(json, abbr) {
   return out
 }
 
+/** ESPN status words -> the short codes shown as red pills. Anything else (e.g. "Active") is not flagged. */
+export function normInjury(text) {
+  const t = String(text ?? '').toLowerCase()
+  if (!t) return null
+  if (/suspen/.test(t)) return 'SUSP'
+  if (/injured reserve|reserve\/injured|\bir\b/.test(t)) return 'IR'
+  if (/\bpup\b|physically unable/.test(t)) return 'PUP'
+  if (/doubtful/.test(t)) return 'D'
+  if (/questionable|day-to-day|day to day/.test(t)) return 'Q'
+  if (/\bout\b/.test(t)) return 'O'
+  return null
+}
+
+/** /injuries -> one entry per injured player. Reads the athlete id from athlete.id or from an athlete $ref link. */
+export function parseInjuries(json) {
+  const out = []
+  for (const team of json?.injuries ?? []) {
+    for (const i of team?.injuries ?? []) {
+      const id = String(i?.athlete?.id ?? /athletes\/(\d+)/.exec(String(i?.athlete?.$ref ?? ''))?.[1] ?? '')
+      if (!id) continue
+      const status = normInjury(i?.status) ?? normInjury(i?.type?.description) ?? normInjury(i?.type?.name)
+      const note = [i?.details?.type, i?.details?.detail].filter(Boolean).join(': ').slice(0, 120) || null
+      out.push({ id, status, note })
+    }
+  }
+  return out
+}
+
 export const defId = (abbr) => `DEF-${abbr}`
 export const defName = (teamName) => `${teamName} D/ST`
 
@@ -151,7 +184,7 @@ const blank = (player_id) => ({
   rush_att: 0, rush_yds: 0, rush_td: 0,
   rec: 0, rec_yds: 0, rec_td: 0,
   fum_lost: 0,
-  fg_made: 0, fg_att: 0, xp_made: 0,
+  fg_made: 0, fg_att: 0, xp_made: 0, xp_att: 0,
   fg_yds: 0, fg_40_49: 0, fg_50_plus: 0,
   def_sacks: 0, def_int: 0, def_fum_rec: 0, def_safeties: 0, def_tds: 0, st_tds: 0, def_blocked_kicks: 0,
   def_pts_allowed: null, def_yds_allowed: null,
@@ -253,7 +286,7 @@ export function parseBoxscore(json) {
           case 'kicking': {
             const [fgm, fga] = frac(get('FG'))
             s.fg_made = fgm; s.fg_att = fga
-            s.xp_made = frac(get('XP'))[0]
+            { const [xpm, xpa] = frac(get('XP')); s.xp_made = xpm; s.xp_att = xpa }
             T.kickers.push({ id, made: fgm })
             break
           }

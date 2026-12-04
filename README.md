@@ -21,6 +21,8 @@ database/11_lineups_and_calendar.sql             NFL week/lock calendar, weekly 
 database/12_free_agents_and_waivers.sql          free agency, optional blind bids and budget, moves
 database/13_trades.sql                           trades (players and picks) with commissioner approval
 database/14_weekly_schedule.sql                  weekly rollover job (run LAST, once, like 02)
+database/15_player_stats_and_open_claims.sql     player game logs, All/Available/Stats list, free adds after the weekly bid run
+database/16_ir_toggle_missed_xp_injuries_past_lineups.sql   IR on/off switch, missed extra points, injury and bye flags, Players search, past-lineup edits
 database/02_cron_and_realtime.sql                the 30-second stats schedule and draft pick clock (run LAST)
 ```
 
@@ -30,8 +32,8 @@ database/02_cron_and_realtime.sql                the 30-second stats schedule an
 Then Project Settings → API and keep this tab open. You need three values: **Project URL**, **anon public key**, and the **service_role secret key**.
 
 **2. Create the tables.** Supabase → SQL Editor → New query. Paste all of `database/01_schema.sql`, Run.
-New query again, paste `database/03_rules_and_commissioner.sql`, Run. Then the same for `database/04_scoring_schedule_draft.sql`, then 05 through 13 in number order. Run `14` last (it needs the same pg_cron extension as `02`).
-Run `database/00_grants.sql` first (it lets the website read the tables; its last query should return no rows), then the rest in this order: 01, 03, 04, 05 to 13 in order. **Don't run `02` yet**: it comes after the website is deployed (step 7). Each should say "Success". If not, send me the error.
+New query again, paste `database/03_rules_and_commissioner.sql`, Run. Then the same for `database/04_scoring_schedule_draft.sql`, then 05 through 13, 15 and 16 in number order. Run `14` last (it needs the same pg_cron extension as `02`).
+Run `database/00_grants.sql` first (it lets the website read the tables; its last query should return no rows), then the rest in this order: 01, 03, 04, 05 to 13, then 15, then 16, in order. **Don't run `02` yet**: it comes after the website is deployed (step 7). Each should say "Success". If not, send me the error.
 
 **3. Put the code on GitHub.** Create a new private repository. Unzip this package, then on the repo page choose
 Add file → Upload files and drag in everything inside the folder (including the `api`, `server`, `src` and `database` folders),
@@ -91,7 +93,7 @@ move players between teams, drop, add) · NFL data (load players and schedule, p
 ## Draft room
 
 Draft tab: on-the-clock card with countdown, board (keepers highlighted), searchable available players, a personal queue that feeds auto-pick,
-and recent picks. Each section collapses and can be reordered (drag the grip, or use the arrows; saved per browser). The commissioner can start, pause, resume, undo, auto-pick, and change any made pick (click it on the board or use the pencil in Recent picks). Only the commissioner can pause, at any time. Updates arrive live. Flow: build the board → **Start draft**.
+a **My team** section (picks by position with counters, keepers included; you can switch to look at another team), and recent picks. Each section collapses and can be reordered (drag the grip, or use the arrows; saved per browser). The commissioner can start, pause, resume, undo, auto-pick, and change any made pick (click it on the board or use the pencil in Recent picks). Only the commissioner can pause, at any time. Updates arrive live. Flow: build the board → **Start draft**.
 
 ## Playoffs (Playoffs tab)
 
@@ -111,9 +113,18 @@ dropped, bid on, or traded. Lineups copy forward to each new week automatically.
 ## Free agents and waivers
 
 Commissioner tools -> **Waivers**: turn **blind bidding** on or off, set the budget (default 100 per GM per season) and the max picks a team can hold (16).
-Off: add a free agent right away (first come, first served). On: GMs place secret bids; bids settle Tuesday 12:00 AM Eastern (highest bid wins, a tie goes to the earlier bid).
-Standings shows **Budget** (when bidding is on) and **Moves** (every add/drop and trade counts as a move).
-GMs can no longer add or drop players any other way, so locks, limits and moves can't be bypassed.
+- **A player locks** when his game kicks off and opens again at the next **Tuesday 12:00 AM Eastern**. Locked players can't be added, dropped or traded.
+- **Blind bidding off:** any unlocked free agent can be added right away, first come, first served.
+- **Blind bidding on:** GMs can bid in secret on any free agent, locked players included. Bids settle Tuesday 12:00 AM Eastern (highest bid wins, a tie goes to the earlier bid).
+  Once that run has finished, any free agent who is not locked can be added right away for free for the rest of the week. For a few minutes after the new week starts, direct adds pause until the bids are settled.
+- Standings shows **Budget** (when bidding is on) and **Moves** (every add/drop and trade counts as a move).
+- The Free agents list has a filter: **All Players**, **All Available**, or **Sort by Stats** (season points, highest first). Click any player to see his week-by-week stats.
+- GMs can't add or drop players any other way, so locks, limits and moves can't be bypassed.
+
+## Player stats window
+
+Click a player's name (Free agents, Team, Matchup, Draft) for a week-by-week log: opponent (home/away), final score, fantasy points under your league's scoring, and the stat columns for his position.
+"Proj" is the average of his earlier games this season. There is no outside projection feed.
 
 ## Trades
 

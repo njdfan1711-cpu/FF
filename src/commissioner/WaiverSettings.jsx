@@ -19,11 +19,11 @@ export default function WaiverSettings() {
   }, 'Saved')
 
   const processNow = () => {
-    if (!window.confirm('Settle all pending blind bids now? Players whose games have started are skipped and stay pending.')) return
+    if (!window.confirm('Run this week’s bid settlement now? Bids on players whose games have started stay pending until they unlock.')) return
     run.run(async () => {
-      const n = unwrap(await supabase.rpc('process_waivers', { p_league: league.id }))
+      const n = unwrap(await supabase.rpc('settle_waivers_now', { p_league: league.id }))
       return n
-    }, 'Bids settled')
+    }, 'Bids settled and lineups copied to the new week')
   }
 
   return (
@@ -34,7 +34,7 @@ export default function WaiverSettings() {
             checked={blind}
             onChange={setBlind}
             label="Free agent blind bidding"
-            hint="Off: first come, first served. On: GMs bid secret amounts from a budget, and bids are settled Tuesday at 12:00 AM Eastern."
+            hint="Off: every add is first come, first served. On: GMs can also bid secret amounts from a budget, settled Tuesday at 12:00 AM Eastern. After that run, any unlocked player can be added for free."
           />
           <Field label="Budget per GM each season" hint="Used only when blind bidding is on. Default 100.">
             <NumInput step="1" min="0" value={budget} onChange={setBudget} />
@@ -53,7 +53,7 @@ export default function WaiverSettings() {
         </Card>
       )}
       <Notice tone="info">
-        Roster size is the total of every slot on the Lineup slots screen (starters, bench and IR). Make that total your roster limit.
+        Roster size is the total of every slot on the Lineup slots screen (starters and bench, plus IR only if IR is turned on). Make that total your roster limit.
         Players are locked from kickoff until Tuesday 12:00 AM Eastern, and GMs can&apos;t add, drop, bid on or trade a locked player.
       </Notice>
     </Stack>

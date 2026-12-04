@@ -2,12 +2,13 @@
 // Lets a signed-in COMMISSIONER run NFL data tools from the app (no SQL, no command line).
 //   { action: "syncPlayers" }                         load every team's players + D/ST rows
 //   { action: "syncSchedule", year: 2026 }            load the full regular-season NFL schedule
+//   { action: "refreshInjuries" }                   update the red injury / suspension flags now
 //   { action: "backfillWeek", year: 2026, week: 12 }  pull stats for one week (finished or live)
 // The caller proves who they are with their Supabase sign-in token (Authorization: Bearer ...).
 
 import { createClient } from '@supabase/supabase-js'
 import { run } from '../server/poll.js'
-import { syncPlayers, syncSchedule } from '../server/sync.js'
+import { refreshInjuries, syncPlayers, syncSchedule } from '../server/sync.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' })
@@ -42,6 +43,8 @@ export default async function handler(req, res) {
         return res.status(200).json(await syncPlayers(sb))
       case 'syncSchedule':
         return res.status(200).json(await syncSchedule(sb, year))
+      case 'refreshInjuries':
+        return res.status(200).json(await refreshInjuries(sb))
       case 'backfillWeek':
         if (!year || !week) return res.status(400).json({ error: 'Enter a season and a week' })
         return res.status(200).json(await run(sb, { force: true, year, seasontype: 2, week }))

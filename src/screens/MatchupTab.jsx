@@ -1,20 +1,71 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { supabase, unwrap } from '../lib/supabase'
-import { Badge, Card, Empty, Notice, Select, Spinner, Stack, useLeague } from '../ui'
+import { Avatar, Badge, Card, Empty, Notice, Select, Spinner, Stack, useLeague } from '../ui'
 import { useSeasons } from '../lib/seasons'
-import { SLOT_ORDER, expandSlots, fmtPts, isStarter } from '../lib/lineup'
+import PlayerLink from '../components/PlayerLink'
+import StatusPills from '../components/StatusPills'
+import { SLOT_ORDER, expandSlots, fmtPts, isStarter, kickoffLabel, shortName } from '../lib/lineup'
 
 const BRACKET = { championship: 'Championship bracket', consolation: 'Consolation bracket' }
 
-function PlayerCell({ p, align }) {
-  if (!p) return <div className="h-12 rounded-lg border border-dashed border-line bg-mist/50" />
-  return (
-    <div className={`h-12 rounded-lg border border-line px-2 py-1 ${align === 'right' ? 'text-right' : ''}`}>
-      <div className="truncate text-sm font-medium text-ink">{p.full_name}</div>
-      <div className="flex items-center gap-1.5 text-[11px] text-muted" style={{ justifyContent: align === 'right' ? 'flex-end' : 'flex-start' }}>
-        <span>{p.position} · {p.nfl_team ?? 'FA'}</span>
-        <span className="font-medium text-ink">{fmtPts(p.points)}</span>
+const recordText = (s) => (s ? `${s.wins}-${s.losses}${s.ties ? `-${s.ties}` : ''}` : '0-0')
+
+const gameText = (p) => {
+  if (p.on_bye) return 'Bye week'
+  if (!p.opp) return 'No game'
+  if (p.game_status === 'post') return `Final ${p.opp}`
+  if (p.game_status === 'in') return `Live ${p.opp}`
+  return `${p.kickoff_time ? `${kickoffLabel(p.kickoff_time)} ` : ''}${p.opp}`
+}
+const ptsText = (p) => (p.game_status === 'in' || p.game_status === 'post' || Number(p.points) !== 0 ? fmtPts(p.points) : '—')
+
+/** One side of a Yahoo-style row: player on the outside, points next to the slot column. */
+function Side({ p, right }) {
+  if (!p) return <div className={`flex items-center px-3 py-3 text-xs text-muted/70 ${right ? 'justify-end' : ''}`}>Empty</div>
+  const info = (
+    <div className={`min-w-0 flex-1 ${right ? 'text-right' : ''}`}>
+      <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 ${right ? 'justify-end' : ''}`}>
+        <span className="truncate text-sm font-semibold text-ink">
+          <PlayerLink id={p.player_id} name={p.full_name} position={p.position} team={p.nfl_team}>{shortName(p.full_name, p.position)}</PlayerLink>
+        </span>
       </div>
+      <div className={`mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted ${right ? 'justify-end' : ''}`}>
+        <span>{p.nfl_team ?? 'FA'} — {p.position}</span>
+        <StatusPills status={p.injury_status} note={p.injury_note} bye={p.on_bye} />
+      </div>
+      <div className="mt-0.5 text-xs text-muted">{gameText(p)}</div>
+    </div>
+  )
+  const pts = <span className="w-14 shrink-0 text-sm font-semibold tabular-nums text-ink" style={{ textAlign: right ? 'left' : 'right' }}>{ptsText(p)}</span>
+  return (
+    <div className="flex items-center gap-2 px-2.5 py-2.5 sm:px-3">
+      {right ? <>{pts}{info}</> : <>{info}{pts}</>}
+    </div>
+  )
+}
+
+function Row({ slot, home, away, dim }) {
+  return (
+    <div className={`grid grid-cols-[1fr_2.75rem_1fr] border-b border-rule last:border-b-0 ${dim ? 'bg-paper' : ''}`}>
+      <Side p={home} />
+      <div className="flex items-center justify-center border-x border-rule bg-mist font-display text-sm text-brand-dark">{slot}</div>
+      <Side p={away} right />
+    </div>
+  )
+}
+
+function WeekStepper({ week, curWeek, showNow, onChange }) {
+  const weeks = Array.from({ length: 17 }, (_, i) => i + 1)
+  const btn = 'flex h-9 w-9 items-center justify-center text-ink hover:bg-brand-soft disabled:opacity-30'
+  return (
+    <div className="inline-flex items-center overflow-hidden rounded-full border border-line bg-paper">
+      <button type="button" aria-label="Previous week" className={btn} disabled={week <= 1} onClick={() => onChange(week - 1)}><ChevronLeft size={18} /></button>
+      <select aria-label="Week" value={week} onChange={(e) => onChange(Number(e.target.value))}
+        className="h-9 border-x border-line bg-transparent px-2 text-center text-sm font-medium text-ink focus:outline-none">
+        {weeks.map((w) => <option key={w} value={w}>Week {w}{showNow && w === curWeek ? ' (now)' : ''}</option>)}
+      </select>
+      <button type="button" aria-label="Next week" className={btn} disabled={week >= 17} onClick={() => onChange(week + 1)}><ChevronRight size={18} /></button>
     </div>
   )
 }
@@ -26,7 +77,9 @@ export default function MatchupTab() {
   const [curWeek, setCurWeek] = useState(null)
   const [week, setWeek] = useState(null)
   const [games, setGames] = useState(null)
+  const [standings, setStandings] = useState([])
   const [pick, setPick] = useState(null)
+  const [view, setView] = useState('detail') // 'detail' = one matchup, 'all' = every matchup this week
   const [views, setViews] = useState(null)
   const [error, setError] = useState('')
 
@@ -41,11 +94,15 @@ export default function MatchupTab() {
   const loadGames = useCallback(async () => {
     if (week === null) return
     try {
-      const g = unwrap(await supabase.from('v_matchup_results').select('*')
-        .eq('league_id', league.id).eq('season', season).eq('week', week))
-      setGames(g)
-      setPick((p) => (p && g.some((x) => x.matchup_id === p) ? p
-        : (g.find((x) => myTeam && (x.home_team_id === myTeam.id || x.away_team_id === myTeam.id)) ?? g[0])?.matchup_id ?? null))
+      const [g, st] = await Promise.all([
+        supabase.from('v_matchup_results').select('*').eq('league_id', league.id).eq('season', season).eq('week', week),
+        supabase.from('v_standings').select('*').eq('league_id', league.id).eq('season', season),
+      ])
+      const list = unwrap(g)
+      setStandings(st.data ?? [])
+      setGames(list)
+      setPick((p) => (p && list.some((x) => x.matchup_id === p) ? p
+        : (list.find((x) => myTeam && (x.home_team_id === myTeam.id || x.away_team_id === myTeam.id)) ?? list[0])?.matchup_id ?? null))
       setError('')
     } catch (e) { setError(e.message); setGames([]) }
   }, [league.id, season, week, myTeam?.id])
@@ -55,13 +112,13 @@ export default function MatchupTab() {
   const game = games?.find((g) => g.matchup_id === pick) ?? null
 
   const loadViews = useCallback(async () => {
-    if (!game) { setViews(null); return }
+    if (!game || view !== 'detail') { setViews(null); return }
     try {
       const [h, a] = await Promise.all([game.home_team_id, game.away_team_id].map(async (id) =>
         unwrap(await supabase.rpc('lineup_view', { p_team: id, p_season: season, p_week: week }))))
       setViews({ home: h, away: a })
     } catch (e) { setError(e.message) }
-  }, [game?.matchup_id, game?.home_team_id, game?.away_team_id, season, week])
+  }, [game?.matchup_id, game?.home_team_id, game?.away_team_id, season, week, view])
 
   useEffect(() => { loadViews() }, [loadViews])
   useEffect(() => {
@@ -69,11 +126,20 @@ export default function MatchupTab() {
     return () => clearInterval(iv)
   }, [loadGames, loadViews])
 
-  if (games === null || week === null) return <Spinner />
-  const nameOf = (id) => teams.find((t) => t.id === id)?.name ?? 'Team'
-  const weeks = Array.from({ length: 17 }, (_, i) => i + 1)
+  // rank + record for every team, same order as the Standings tab
+  const info = useMemo(() => {
+    const by = new Map(standings.map((s) => [s.team_id, s]))
+    const ranked = teams.map((t) => {
+      const s = by.get(t.id)
+      return { t, s, w: s?.wins ?? 0, l: s?.losses ?? 0, ti: s?.ties ?? 0, pf: Number(s?.points_for ?? 0) }
+    }).sort((a, b) => b.w - a.w || b.ti - a.ti || a.l - b.l || b.pf - a.pf || a.t.name.localeCompare(b.t.name))
+    return new Map(ranked.map((x, i) => [x.t.id, { rank: i + 1, record: recordText(x.s) }]))
+  }, [teams, standings])
 
-  // pair the two lineups slot by slot
+  if (games === null || week === null) return <Spinner />
+  const teamOf = (id) => teams.find((t) => t.id === id)
+  const nameOf = (id) => teamOf(id)?.name ?? 'Team'
+
   const rowsFor = () => {
     if (!views) return { starters: [], bench: [] }
     const take = (list) => {
@@ -96,84 +162,121 @@ export default function MatchupTab() {
   }
   const { starters, bench } = rowsFor()
   const sum = (list) => list.filter((r) => isStarter(r.slot)).reduce((s, r) => s + Number(r.points), 0)
-  const homePts = game ? (game.complete || Number(game.home_points) ? Number(game.home_points) : views ? sum(views.home) : 0) : 0
-  const awayPts = game ? (game.complete || Number(game.away_points) ? Number(game.away_points) : views ? sum(views.away) : 0) : 0
+  const scoreOf = (g, side, list) => {
+    const stored = Number(side === 'home' ? g.home_points : g.away_points)
+    return g.complete || stored ? stored : list ? sum(list) : 0
+  }
+  const homePts = game ? scoreOf(game, 'home', views?.home) : 0
+  const awayPts = game ? scoreOf(game, 'away', views?.away) : 0
+
+  const seg = (id, label) => (
+    <button type="button" aria-pressed={view === id} onClick={() => setView(id)}
+      className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${view === id ? 'bg-brand text-white' : 'text-ink hover:bg-brand-soft'}`}>{label}</button>
+  )
+
+  const statusBadge = (g) => {
+    const live = !g.complete && (Number(g.home_points) !== 0 || Number(g.away_points) !== 0)
+    return g.complete ? <Badge tone="neutral">Final</Badge> : live ? <Badge tone="alive">In progress</Badge> : <Badge tone="gold">Upcoming</Badge>
+  }
+
+  const teamLine = (id, pts, won) => {
+    const t = teamOf(id), i = info.get(id)
+    return (
+      <div className="flex items-center gap-3 px-3 py-2.5">
+        <span className="w-6 text-center font-display text-sm text-muted">{i?.rank}</span>
+        <Avatar url={t?.owner?.avatar_url} name={t?.owner?.display_name ?? ''} size={40} />
+        <div className="min-w-0 flex-1">
+          <div className={`truncate text-sm font-semibold ${id === myTeam?.id ? 'text-brand-dark' : 'text-ink'}`}>{t?.name ?? 'Team'}</div>
+          <div className="text-xs text-muted">{i?.record}</div>
+        </div>
+        <span className={`font-display text-xl tabular-nums ${won ? 'text-ink' : 'text-muted'}`}>{fmtPts(pts)}</span>
+      </div>
+    )
+  }
 
   return (
     <Stack>
       {error && <Notice tone="error">{error}</Notice>}
       <Card
-        title="Matchup"
-        subtitle="Starters on top, bench below. Points update live while games are on."
-        action={
-          <div className="flex gap-2">
+        title={view === 'all' ? 'All matchups' : 'Matchup'}
+        subtitle={view === 'all' ? 'Tap a matchup to open it. Scores update live while games are on.' : 'Starters on top, bench below. Points update live while games are on.'}
+      >
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <WeekStepper week={week} curWeek={curWeek} showNow={season === league.current_season}
+            onChange={(w) => { setWeek(w); setPick(null) }} />
+          <div role="group" aria-label="View" className="inline-flex rounded-full border border-line bg-paper p-0.5">
+            {seg('detail', 'Matchup')}
+            {seg('all', 'All matchups')}
+          </div>
+          {seasons.length > 1 && (
             <Select aria-label="Season" value={season} onChange={(e) => { setSeason(Number(e.target.value)); setPick(null) }} className="!w-auto">
               {seasons.map((y) => <option key={y} value={y}>{y}</option>)}
             </Select>
-            <Select aria-label="Week" value={week} onChange={(e) => { setWeek(Number(e.target.value)); setPick(null) }} className="!w-auto">
-              {weeks.map((w) => <option key={w} value={w}>Week {w}{season === league.current_season && w === curWeek ? ' (now)' : ''}</option>)}
-            </Select>
-          </div>
-        }
-      >
+          )}
+        </div>
+
         {games.length === 0 ? (
           <Empty>No games scheduled for week {week}{week > 14 ? ' yet. Playoff games appear once the commissioner builds the playoffs.' : '.'}</Empty>
-        ) : (
-          <>
-            {games.length > 1 && (
-              <Select aria-label="Matchup" value={pick ?? ''} onChange={(e) => setPick(e.target.value)} className="mb-3">
-                {games.map((g) => (
-                  <option key={g.matchup_id} value={g.matchup_id}>
-                    {nameOf(g.home_team_id)} vs {nameOf(g.away_team_id)}{g.bracket ? ` (${BRACKET[g.bracket]})` : ''}
-                  </option>
-                ))}
-              </Select>
-            )}
-            {game && (
-              <>
-                <div className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-mist p-3">
-                  <div className="min-w-0 flex-1">
-                    <div className={`truncate font-display text-lg ${game.home_team_id === myTeam?.id ? 'text-brand-dark' : ''}`}>{nameOf(game.home_team_id)}</div>
-                    <div className="font-display text-3xl tabular-nums">{fmtPts(homePts)}</div>
-                  </div>
-                  <div className="text-center text-xs text-muted">
-                    {game.bracket ? <Badge tone="gold">{BRACKET[game.bracket]}</Badge> : 'vs'}
-                    <div className="mt-1">{game.complete ? 'Final' : 'In progress'}</div>
-                  </div>
-                  <div className="min-w-0 flex-1 text-right">
-                    <div className={`truncate font-display text-lg ${game.away_team_id === myTeam?.id ? 'text-brand-dark' : ''}`}>{nameOf(game.away_team_id)}</div>
-                    <div className="font-display text-3xl tabular-nums">{fmtPts(awayPts)}</div>
-                  </div>
-                </div>
-                {!views ? <Spinner /> : (
-                  <>
-                    <div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted">Starters</div>
-                    <div className="space-y-1.5">
-                      {starters.map((r, i) => (
-                        <div key={i} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                          <PlayerCell p={r.home} />
-                          <span className="w-10 text-center font-display text-sm text-brand-dark">{r.slot}</span>
-                          <PlayerCell p={r.away} align="right" />
-                        </div>
-                      ))}
+        ) : view === 'all' ? (
+          <ul className="space-y-3">
+            {games.map((g) => {
+              const hp = Number(g.home_points), ap = Number(g.away_points)
+              return (
+                <li key={g.matchup_id}>
+                  <button type="button" onClick={() => { setPick(g.matchup_id); setView('detail') }}
+                    aria-label={`Open ${nameOf(g.home_team_id)} vs ${nameOf(g.away_team_id)}`}
+                    className="block w-full overflow-hidden rounded-xl border border-rule bg-paper text-left transition-colors hover:bg-brand-soft/40">
+                    {teamLine(g.home_team_id, hp, g.complete && hp >= ap)}
+                    <div className="border-t border-rule" />
+                    {teamLine(g.away_team_id, ap, g.complete && ap >= hp)}
+                    <div className="flex items-center justify-between border-t border-line bg-mist px-3 py-1.5 text-xs text-muted">
+                      <span>{g.bracket ? BRACKET[g.bracket] : `Week ${g.week}`}</span>
+                      {statusBadge(g)}
                     </div>
-                    {bench.length > 0 && (
-                      <>
-                        <div className="mb-1 mt-4 text-xs font-medium uppercase tracking-wide text-muted">Bench</div>
-                        <div className="space-y-1.5">
-                          {bench.map((r, i) => (
-                            <div key={i} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 opacity-80">
-                              <PlayerCell p={r.home} />
-                              <span className="w-10 text-center text-xs text-muted">{r.home?.slot === 'IR' || r.away?.slot === 'IR' ? 'IR' : 'BN'}</span>
-                              <PlayerCell p={r.away} align="right" />
-                            </div>
-                          ))}
-                        </div>
-                      </>
-                    )}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        ) : game && (
+          <>
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-mist p-3">
+              {[['home', game.home_team_id, homePts], ['away', game.away_team_id, awayPts]].map(([side, id, pts]) => {
+                const t = teamOf(id), i = info.get(id), right = side === 'away'
+                const avatar = <Avatar url={t?.owner?.avatar_url} name={t?.owner?.display_name ?? ''} size={44} />
+                return (
+                  <div key={side} className={`flex min-w-0 flex-1 items-center gap-3 ${right ? 'flex-row-reverse text-right' : ''}`}>
+                    {avatar}
+                    <div className="min-w-0">
+                      <div className={`truncate font-display text-lg leading-tight ${id === myTeam?.id ? 'text-brand-dark' : ''}`}>{t?.name ?? 'Team'}</div>
+                      <div className="text-xs text-muted">{i?.record} · #{i?.rank}</div>
+                      <div className="font-display text-3xl tabular-nums">{fmtPts(pts)}</div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+              <span>{game.bracket ? <Badge tone="gold">{BRACKET[game.bracket]}</Badge> : `Week ${game.week}`}</span>
+              {statusBadge(game)}
+            </div>
+            {!views ? <Spinner /> : (
+              <div className="overflow-hidden rounded-lg border border-rule">
+                <div className="grid grid-cols-[1fr_2.75rem_1fr] border-b border-rule bg-mist text-xs font-medium text-muted">
+                  <div className="truncate px-3 py-1.5">{nameOf(game.home_team_id)}</div>
+                  <div />
+                  <div className="truncate px-3 py-1.5 text-right">{nameOf(game.away_team_id)}</div>
+                </div>
+                {starters.map((r, i) => <Row key={i} slot={r.slot} home={r.home} away={r.away} />)}
+                {bench.length > 0 && (
+                  <>
+                    <div className="border-y border-rule bg-mist px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-muted">Bench</div>
+                    {bench.map((r, i) => (
+                      <Row key={i} slot={r.home?.slot === 'IR' || r.away?.slot === 'IR' ? 'IR' : 'BN'} home={r.home} away={r.away} dim />
+                    ))}
                   </>
                 )}
-              </>
+              </div>
             )}
           </>
         )}

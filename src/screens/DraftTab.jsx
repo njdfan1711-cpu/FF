@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Pencil, X } from 'lucide-react'
 import { supabase, unwrap } from '../lib/supabase'
+import PlayerLink from '../components/PlayerLink'
 import { ActionStatus, Badge, Button, Card, Empty, Notice, Select, Spinner, Stack, TextInput, useAction, useLeague } from '../ui'
 
 const POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF']
 const POS_TONE = { QB: 'brand', RB: 'alive', WR: 'gold', TE: 'out', K: 'neutral', DEF: 'neutral' }
 
 const LAYOUT_KEY = 'ff-draft-layout-v1'
-const SECTION_IDS = ['board', 'available', 'queue', 'recent']
+const SECTION_IDS = ['board', 'myteam', 'available', 'queue', 'recent']
 
 function loadLayout() {
   try {
@@ -100,6 +101,7 @@ export default function DraftTab() {
   const [layout, setLayout] = useState(loadLayout)
   const [dragId, setDragId] = useState(null)
   const [editing, setEditing] = useState(null)
+  const [viewTeam, setViewTeam] = useState('')
   useEffect(() => {
     try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)) } catch { /* private mode: ignore */ }
   }, [layout])
@@ -428,7 +430,7 @@ export default function DraftTab() {
           {avail.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-2 py-2">
               <div className="min-w-0">
-                <div className="truncate text-sm font-medium text-ink">{p.full_name}</div>
+                <div className="truncate text-sm font-medium text-ink"><PlayerLink id={p.id} name={p.full_name} position={p.position} team={p.nfl_team} /></div>
                 <div className="mt-0.5 flex items-center gap-2 text-xs text-muted">
                   <Badge tone={POS_TONE[p.position]}>{p.position}</Badge>
                   <span>{p.nfl_team ?? 'FA'}</span>
@@ -491,9 +493,53 @@ export default function DraftTab() {
     </ul>
   )
 
+  const teamView = viewTeam || myTeam?.id || teams[0]?.id
+  const myPicks = (picks ?? [])
+    .filter((p) => p.team_id === teamView && p.player_id && p.players)
+    .sort((a, b) => a.round - b.round || a.pick_in_round - b.pick_in_round)
+  const posCount = Object.fromEntries(POSITIONS.map((x) => [x, myPicks.filter((p) => p.players.position === x).length]))
+  const slotsCfg = league.roster_slots ?? {}
+  const myTeamBody = (
+    <>
+      {teams.length > 1 && (
+        <Select aria-label="Team" value={teamView} onChange={(e) => setViewTeam(e.target.value)} className="mb-3 !w-auto">
+          {teams.map((t) => <option key={t.id} value={t.id}>{t.name}{t.id === myTeam?.id ? ' (you)' : ''}</option>)}
+        </Select>
+      )}
+      <div className="mb-3 flex flex-wrap gap-2" aria-label="Players by position">
+        {POSITIONS.map((x) => (
+          <span key={x} title={Number(slotsCfg[x]) ? `${slotsCfg[x]} starting spot${Number(slotsCfg[x]) === 1 ? '' : 's'}` : undefined}
+            className={`rounded-full border px-3 py-1 text-sm ${posCount[x] ? 'border-brand bg-brand-soft font-medium text-brand-dark' : 'border-line text-muted'}`}>
+            {x}: <span className="tabular-nums">{posCount[x]}</span>
+          </span>
+        ))}
+        <span className="rounded-full border border-line px-3 py-1 text-sm text-muted">Total: <span className="tabular-nums">{myPicks.length}</span>/{derived.rounds}</span>
+      </div>
+      {myPicks.length === 0 ? <Empty>No players yet. Draft or keep a player and he shows up here.</Empty> : (
+        <ul className="divide-y divide-line">
+          {POSITIONS.filter((x) => posCount[x] > 0).flatMap((x) => [
+            <li key={`h-${x}`} className="pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-muted">{x}</li>,
+            ...myPicks.filter((p) => p.players.position === x).map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                <span className="min-w-0 truncate font-medium text-ink">
+                  <PlayerLink id={p.player_id} name={p.players.full_name} position={p.players.position} team={p.players.nfl_team} />
+                  <span className="ml-2 text-xs font-normal text-muted">{p.players.nfl_team ?? 'FA'}</span>
+                </span>
+                <span className="shrink-0 text-xs text-muted">
+                  {p.is_keeper ? <Badge tone="gold">Keeper · Rd {p.round}</Badge> : <>Rd {p.round}{p.overall ? ` · #${p.overall}` : ''}</>}
+                </span>
+              </li>
+            )),
+          ])}
+        </ul>
+      )}
+    </>
+  )
+
   const sections = {
     board: derived.hasBoard && frame('board', 'Draft board',
       `Keepers are highlighted. The pick on the clock has a blue border.${isCommissioner ? ' Click a made pick to change it.' : ''}`, boardBody),
+    myteam: derived.hasBoard && frame('myteam', 'My team', 'Picks so far, by position. Keepers are included.', myTeamBody),
     available: derived.hasBoard && status !== 'complete' && frame('available', 'Available players',
       canPick ? (myTurn ? 'Pick a player for your team.' : 'You are picking for the team on the clock.') : 'Browse and queue players.', availBody),
     queue: derived.hasBoard && myTeam && status !== 'complete' && frame('queue', 'My queue',
