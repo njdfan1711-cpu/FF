@@ -133,7 +133,14 @@ export async function run(sb, body = {}, now = Date.now()) {
 
 /** Pull one game's box score; write players + changed stat rows; mark final when the game is over. */
 async function pullGame(sb, g, now, canFinalize) {
-  const { players, stats, warnings } = await fetchGameStats(g.id)
+  // each side's kicker from our player list, as a backup if ESPN's box score leaves him out
+  const knownKickers = {}
+  const abbrs = [g.home_abbr, g.away_abbr].filter(Boolean)
+  if (abbrs.length) {
+    const ks = check(await sb.from('players').select('id,nfl_team').eq('position', 'K').in('nfl_team', abbrs), 'read kickers') || []
+    for (const k of ks) knownKickers[k.nfl_team] ??= k.id
+  }
+  const { players, stats, warnings } = await fetchGameStats(g.id, knownKickers)
   const stamp = new Date(now).toISOString()
 
   if (players.length) {

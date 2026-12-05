@@ -55,8 +55,9 @@ export async function fetchScoreboard(opts = {}) {
   return games
 }
 
-export async function fetchGameStats(gameId) {
-  return parseBoxscore(await getJson(`${BASE}/summary?event=${gameId}`))
+/** knownKickers = { KC: '<player id>' } lets a kicker's line be built from the scoring plays if ESPN's box score leaves him out. */
+export async function fetchGameStats(gameId, knownKickers = {}) {
+  return parseBoxscore(await getJson(`${BASE}/summary?event=${gameId}`), knownKickers)
 }
 
 export async function fetchTeams() {
@@ -274,14 +275,14 @@ const FG_DIST = /(\d+)\s*(?:yd|yard)/i
  * Parses ESPN's /summary payload. Player columns are looked up by LABEL (not position).
  * Returns { players, stats, warnings } where players/stats include one "DEF-<TEAM>" row per team.
  */
-export function parseBoxscore(json) {
+export function parseBoxscore(json, knownKickers = {}) {
   const warnings = []
   const players = new Map()
   const stats = new Map()
   const teams = {}
   const teamOf = (abbr) => (teams[abbr] ??= {
     id: '', abbr, name: abbr, homeAway: null, ts: {},
-    sacks: 0, hasSackCol: false, intsThrown: 0, fumLost: 0, kickers: [],
+    sacks: 0, hasSackCol: false, intsThrown: 0, fumLost: 0, kickers: [], cats: new Set(),
   })
 
   for (const t of json?.boxscore?.teams ?? []) {
@@ -302,6 +303,7 @@ export function parseBoxscore(json) {
     if (block.team.displayName && T.name === abbr) T.name = block.team.displayName
 
     for (const cat of block?.statistics ?? []) {
+      if (cat?.name) T.cats.add(cat.name)
       const labels = cat?.labels ?? []
       for (const row of cat?.athletes ?? []) {
         const a = row?.athlete
@@ -321,7 +323,8 @@ export function parseBoxscore(json) {
           T.sacks += dec(get('SACKS'))
         }
 
-        const pos = normPos(a.position?.abbreviation)
+        // anyone in the kicking category is a kicker, even if ESPN leaves his position off the box score
+        const pos = cat.name === 'kicking' ? 'K' : normPos(a.position?.abbreviation)
         if (!FANTASY_POSITIONS.has(pos)) continue
         if (!players.has(id)) {
           players.set(id, { id, full_name: a.displayName ?? a.fullName ?? 'Unknown', position: pos, nfl_team: abbr })
@@ -391,8 +394,23 @@ export function parseBoxscore(json) {
     const fgs = events.filter((e) => e.abbr === T.abbr && e.kind === 'fg')
     if (fgs.length === 0) continue
     const kicker = [...T.kickers].sort((x, y) => y.made - x.made)[0]
-    const s = kicker ? stats.get(kicker.id) : null
-    if (!s) { warnings.push(`${T.abbr}: field goals found but no kicker in the box score`); continue }
+    let s = kicker ? stats.get(kicker.id) : null
+    if (!s && knownKickers[T.abbr]) {
+      // ESPN left the kicker out of the box score: build his line from the scoring plays (misses can't be known)
+      const id = knownKickers[T.abbr]
+      // an extra point shows up either as its own 1-point play or folded into a 7-point touchdown play
+      const pats = events.filter((e) => e.abbr === T.abbr && (e.kind === 'pat' || e.kind === 'pat_nonoff' ||
+        (['off', 'def_td', 'st_td'].includes(e.kind) && e.delta === 7))).length
+      s = blank(id)
+      s.fg_made = fgs.length; s.fg_att = fgs.length
+      s.xp_made = pats; s.xp_att = pats
+      stats.set(id, s)
+      warnings.push(`${T.abbr}: the kicker was missing from ESPN's box score, so his line was built from the scoring plays (field goals and extra points made; misses can't be known)`)
+    }
+    if (!s) {
+      warnings.push(`${T.abbr}: field goals found but no kicker in the box score or on the ${T.abbr} roster (stat groups ESPN sent: ${[...T.cats].join(', ') || 'none'})`)
+      continue
+    }
     if (fgs.some((f) => !f.dist)) warnings.push(`${T.abbr}: a field goal had no readable distance`)
     if (fgs.length !== s.fg_made) warnings.push(`${T.abbr}: ${fgs.length} field goals in scoring plays vs ${s.fg_made} in the kicking stats`)
     for (const f of fgs) {

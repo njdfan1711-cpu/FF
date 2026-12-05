@@ -17,8 +17,9 @@ export const rosterLimit = (league) =>
   Object.entries(league?.roster_slots ?? {}).reduce((t, [k, n]) => t + (k === 'IR' && !league?.ir_enabled ? 0 : Number(n) || 0), 0)
 
 /** "Brock Purdy" -> "B. Purdy"; team defenses keep their full name. */
-export function shortName(full, position) {
-  if (!full || position === 'DEF') return full ?? ''
+export function shortName(full, position, team) {
+  if (position === 'DEF') return team ? `${team} D/ST` : (full ?? '')
+  if (!full) return ''
   const parts = full.trim().split(/\s+/)
   return parts.length < 2 ? full : `${parts[0][0]}. ${parts.slice(1).join(' ')}`
 }
@@ -31,6 +32,9 @@ export function expandSlots(slots = {}) {
 export const slotRank = (s) => SLOT_ORDER.indexOf(s)
 export const isStarter = (s) => STARTER_SLOTS.includes(s)
 export const fmtPts = (v) => Number(v ?? 0).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })
+
+/** "Sun 1PM" / "Mon 8:15PM": shortest readable kickoff so a game fits on one line on a phone */
+export const kickoffCompact = (iso) => kickoffLabel(iso).replace(':00', '').replace(/\s(AM|PM)/i, '$1')
 
 export function kickoffLabel(iso) {
   if (!iso) return ''

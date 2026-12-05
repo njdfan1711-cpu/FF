@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Lock } from 'lucide-react'
 import { supabase, unwrap } from '../lib/supabase'
 import { ActionStatus, Badge, Button, Card, Empty, Notice, Select, Spinner, Stack, useAction, useLeague } from '../ui'
 import PlayerLink from '../components/PlayerLink'
 import StatusPills from '../components/StatusPills'
-import { SLOT_LABEL, STARTER_SLOTS, eligibleSlots, fmtPts, isStarter, kickoffLabel, slotRank } from '../lib/lineup'
+import { SLOT_LABEL, STARTER_SLOTS, eligibleSlots, fmtPts, isStarter, kickoffCompact, slotRank } from '../lib/lineup'
 
 export default function TeamTab() {
   const { league, myTeam } = useLeague()
@@ -86,8 +87,15 @@ export default function TeamTab() {
     if (!r.opp) return 'No game'
     if (r.game_status === 'post') return `Final ${r.opp}`
     if (r.game_status === 'in') return `Live ${r.opp}`
-    return `${r.kickoff_time ? `${kickoffLabel(r.kickoff_time)} ` : ''}${r.opp}`
+    return `${r.kickoff_time ? `${kickoffCompact(r.kickoff_time)} ` : ''}${r.opp}`
   }
+  // row shading: red when a status pill applies (like Yahoo), amber on a bye, light gray on the bench
+  const rowTone = (r, sectionKey) =>
+    r.injury_status ? 'border-r-4 border-r-out bg-out-soft/70'
+      : r.on_bye ? 'border-r-4 border-r-gold bg-gold-soft/70'
+      : sectionKey === 'BN' ? 'bg-mist/60' : 'bg-paper'
+  const HEAD = { starters: 'bg-brand-soft text-brand-dark', BN: 'bg-mist text-muted', IR: 'bg-out-soft text-out' }
+  const circle = (slot) => (slot === 'BN' ? 'bg-line text-ink' : slot === 'IR' ? 'bg-out text-white' : 'bg-brand text-white')
   const showPts = (r) => r.game_status === 'in' || r.game_status === 'post' || Number(r.points) !== 0
 
   const weeks = Array.from({ length: 17 }, (_, i) => i + 1)
@@ -98,7 +106,7 @@ export default function TeamTab() {
       <Card
         title={myTeam.name}
         subtitle={editable
-          ? 'Choose a slot for each player, then Save. A player locks when his game kicks off and unlocks Tuesday at 12:00 AM Eastern.'
+          ? 'Tap a slot badge to move a player, then Save. Players lock at kickoff and unlock Tuesday 12:00 AM ET.'
           : 'This week is over, so the lineup can’t be changed.'}
         action={
           <Select aria-label="Week" value={week} onChange={(e) => setWeek(Number(e.target.value))} className="!w-auto">
@@ -117,44 +125,41 @@ export default function TeamTab() {
           <div className="overflow-hidden rounded-lg border border-rule">
             {sections.map((sec) => (
               <div key={sec.key} className="[&:not(:first-child)]:border-t [&:not(:first-child)]:border-rule">
-                <div className="border-b border-rule bg-mist px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-muted">{sec.label}</div>
+                <div className={`border-b border-rule px-3 py-1.5 text-xs font-semibold uppercase tracking-wide ${HEAD[sec.key] ?? HEAD.BN}`}>{sec.label}</div>
                 <ul className="divide-y divide-rule">
                   {sec.rows.map((r) => {
                     const slot = assign[r.player_id]
+                    const frozen = !editable || r.locked
                     return (
-                      <li key={r.player_id} className="flex items-stretch">
-                        <div className="flex w-12 shrink-0 items-center justify-center border-r border-rule bg-mist/70 font-display text-sm text-brand-dark">
-                          {slot === 'BN' ? 'BN' : slot}
+                      <li key={r.player_id} className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 px-2.5 py-2 sm:gap-x-3 sm:px-4 ${rowTone(r, sec.key)}`}>
+                        {/* the round slot badge is the slot picker */}
+                        <select
+                          aria-label={`Slot for ${r.full_name}`}
+                          title={frozen ? (r.locked ? 'Locked: his game has started' : 'This week is over') : 'Tap to move this player'}
+                          value={slot}
+                          disabled={frozen}
+                          onChange={(e) => setAssign((a) => ({ ...a, [r.player_id]: e.target.value }))}
+                          className={`h-9 w-12 shrink-0 appearance-none rounded-full border-0 px-0 text-center font-display text-[13px] [text-align-last:center] sm:w-14 sm:text-sm ${circle(slot)} ${frozen ? 'opacity-70' : 'cursor-pointer'}`}
+                        >
+                          {eligibleSlots(r.position, irOn).map((s2) => <option key={s2} value={s2}>{s2}</option>)}
+                        </select>
+                        <div className="min-w-0">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="min-w-0 text-sm font-semibold text-ink">
+                              <PlayerLink id={r.player_id} name={r.full_name} position={r.position} team={r.nfl_team} className="block max-w-full truncate" />
+                            </span>
+                            <StatusPills status={r.injury_status} note={r.injury_note} bye={r.on_bye} className="shrink-0" />
+                            {r.locked && <Lock size={12} className="shrink-0 text-gold" aria-label="Locked" />}
+                          </div>
+                          <div className="truncate text-xs text-muted">
+                            {r.nfl_team ?? 'FA'} – {r.position} · {gameText(r)}
+                          </div>
                         </div>
-                        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 px-3 py-2.5">
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              <span className="truncate text-sm font-semibold text-ink">
-                                <PlayerLink id={r.player_id} name={r.full_name} position={r.position} team={r.nfl_team} />
-                              </span>
-                              <StatusPills status={r.injury_status} note={r.injury_note} bye={r.on_bye} />
-                              {r.locked && <Badge tone="gold">Locked</Badge>}
-                            </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
-                              <span>{r.position} · {r.nfl_team ?? 'FA'}</span>
-                              <span>{gameText(r)}</span>
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <span className="w-14 text-right text-sm font-semibold tabular-nums text-ink">{showPts(r) ? fmtPts(r.points) : '—'}</span>
-                            <Select
-                              aria-label={`Slot for ${r.full_name}`}
-                              value={slot}
-                              disabled={!editable || r.locked}
-                              onChange={(e) => setAssign((a) => ({ ...a, [r.player_id]: e.target.value }))}
-                              className="!w-auto"
-                            >
-                              {eligibleSlots(r.position, irOn).map((s) => <option key={s} value={s}>{s === 'BN' ? 'Bench' : s}</option>)}
-                            </Select>
-                            {week === curWeek && r.entry_id && (
-                              <Button small variant="ghost" disabled={act.busy || r.locked} onClick={() => drop(r)}>Drop</Button>
-                            )}
-                          </div>
+                        <div className="flex min-w-12 flex-col items-end">
+                          <span className="text-sm font-semibold tabular-nums text-ink">{showPts(r) ? fmtPts(r.points) : '—'}</span>
+                          {week === curWeek && r.entry_id && !r.locked && (
+                            <button type="button" disabled={act.busy} onClick={() => drop(r)} className="text-xs font-medium text-brand hover:underline disabled:opacity-50">Drop</button>
+                          )}
                         </div>
                       </li>
                     )

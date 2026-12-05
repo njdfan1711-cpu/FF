@@ -5,7 +5,7 @@ import { Avatar, Badge, Card, Empty, Notice, Select, Spinner, Stack, useLeague }
 import { useSeasons } from '../lib/seasons'
 import PlayerLink from '../components/PlayerLink'
 import StatusPills from '../components/StatusPills'
-import { SLOT_ORDER, expandSlots, fmtPts, isStarter, kickoffLabel, shortName } from '../lib/lineup'
+import { SLOT_ORDER, expandSlots, fmtPts, isStarter, kickoffCompact, shortName } from '../lib/lineup'
 
 const BRACKET = { championship: 'Championship bracket', consolation: 'Consolation bracket' }
 
@@ -14,43 +14,48 @@ const recordText = (s) => (s ? `${s.wins}-${s.losses}${s.ties ? `-${s.ties}` : '
 const gameText = (p) => {
   if (p.on_bye) return 'Bye week'
   if (!p.opp) return 'No game'
-  if (p.game_status === 'post') return `Final ${p.opp}`
-  if (p.game_status === 'in') return `Live ${p.opp}`
-  return `${p.kickoff_time ? `${kickoffLabel(p.kickoff_time)} ` : ''}${p.opp}`
+  const opp = p.opp.replace('@ ', '@') // "@NYG": saves a few pixels per line on a phone
+  if (p.game_status === 'post') return `Final ${opp}`
+  if (p.game_status === 'in') return `Live ${opp}`
+  return `${p.kickoff_time ? `${kickoffCompact(p.kickoff_time)} ` : ''}${opp}`
 }
 const ptsText = (p) => (p.game_status === 'in' || p.game_status === 'post' || Number(p.points) !== 0 ? fmtPts(p.points) : '—')
 
-/** One side of a Yahoo-style row: player on the outside, points next to the slot column. */
-function Side({ p, right }) {
-  if (!p) return <div className={`flex items-center px-3 py-3 text-xs text-muted/70 ${right ? 'justify-end' : ''}`}>Empty</div>
+const sideTone = (p, bench) =>
+  !p ? '' : p.injury_status ? 'bg-out-soft/70' : p.on_bye ? 'bg-gold-soft/70' : bench ? 'bg-mist/60' : 'bg-paper'
+
+/** One side of a Yahoo-style row: player on the outside, points next to the slot column. Every line is clipped so nothing can push the columns out of line. */
+function Side({ p, right, bench }) {
+  if (!p) return <div className={`flex min-w-0 items-center px-2 py-2 text-xs text-muted/70 ${right ? 'justify-end' : ''}`}>Empty</div>
   const info = (
     <div className={`min-w-0 flex-1 ${right ? 'text-right' : ''}`}>
-      <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 ${right ? 'justify-end' : ''}`}>
-        <span className="truncate text-sm font-semibold text-ink">
-          <PlayerLink id={p.player_id} name={p.full_name} position={p.position} team={p.nfl_team}>{shortName(p.full_name, p.position)}</PlayerLink>
+      <div className={`flex min-w-0 items-center gap-1 ${right ? 'justify-end' : ''}`}>
+        <span className="min-w-0 text-[13px] font-semibold text-ink sm:text-sm">
+          <PlayerLink id={p.player_id} name={p.full_name} position={p.position} team={p.nfl_team}
+            className={`block max-w-full truncate ${right ? '!text-right' : ''}`}>{shortName(p.full_name, p.position, p.nfl_team)}</PlayerLink>
         </span>
       </div>
-      <div className={`mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted ${right ? 'justify-end' : ''}`}>
-        <span>{p.nfl_team ?? 'FA'} — {p.position}</span>
-        <StatusPills status={p.injury_status} note={p.injury_note} bye={p.on_bye} />
+      <div className={`flex min-w-0 items-center gap-1 text-[11px] text-muted sm:text-xs ${right ? 'justify-end' : ''}`}>
+        <span className="shrink-0">{p.nfl_team ?? 'FA'}–{p.position}</span>
+        <StatusPills status={p.injury_status} note={p.injury_note} bye={p.on_bye} className="shrink-0 !px-1.5" />
       </div>
-      <div className="mt-0.5 text-xs text-muted">{gameText(p)}</div>
+      <div className="truncate text-[11px] text-muted sm:text-xs">{gameText(p)}</div>
     </div>
   )
-  const pts = <span className="w-14 shrink-0 text-sm font-semibold tabular-nums text-ink" style={{ textAlign: right ? 'left' : 'right' }}>{ptsText(p)}</span>
+  const pts = <span className={`w-9 shrink-0 text-[13px] font-semibold tabular-nums text-ink sm:w-14 sm:text-sm ${right ? 'text-left' : 'text-right'}`}>{ptsText(p)}</span>
   return (
-    <div className="flex items-center gap-2 px-2.5 py-2.5 sm:px-3">
+    <div className={`flex min-w-0 items-center gap-1 px-1.5 py-1.5 sm:gap-2 sm:px-3 sm:py-2 ${sideTone(p, bench)} ${p.injury_status ? (right ? 'border-r-4 border-r-out' : 'border-l-4 border-l-out') : p.on_bye ? (right ? 'border-r-4 border-r-gold' : 'border-l-4 border-l-gold') : ''}`}>
       {right ? <>{pts}{info}</> : <>{info}{pts}</>}
     </div>
   )
 }
 
-function Row({ slot, home, away, dim }) {
+function Row({ slot, home, away, bench }) {
   return (
-    <div className={`grid grid-cols-[1fr_2.75rem_1fr] border-b border-rule last:border-b-0 ${dim ? 'bg-paper' : ''}`}>
-      <Side p={home} />
-      <div className="flex items-center justify-center border-x border-rule bg-mist font-display text-sm text-brand-dark">{slot}</div>
-      <Side p={away} right />
+    <div className="grid grid-cols-[minmax(0,1fr)_2.25rem_minmax(0,1fr)] border-b border-rule last:border-b-0 sm:grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)]">
+      <Side p={home} bench={bench} />
+      <div className={`flex items-center justify-center border-x border-rule font-display text-sm ${bench ? 'bg-mist text-muted' : 'bg-brand-soft text-brand-dark'}`}>{slot}</div>
+      <Side p={away} right bench={bench} />
     </div>
   )
 }
@@ -243,12 +248,17 @@ export default function MatchupTab() {
             <div className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-mist p-3">
               {[['home', game.home_team_id, homePts], ['away', game.away_team_id, awayPts]].map(([side, id, pts]) => {
                 const t = teamOf(id), i = info.get(id), right = side === 'away'
-                const avatar = <Avatar url={t?.owner?.avatar_url} name={t?.owner?.display_name ?? ''} size={44} />
+                const avatar = (
+                  <>
+                    <span className="shrink-0 sm:hidden"><Avatar url={t?.owner?.avatar_url} name={t?.owner?.display_name ?? ''} size={32} /></span>
+                    <span className="hidden shrink-0 sm:block"><Avatar url={t?.owner?.avatar_url} name={t?.owner?.display_name ?? ''} size={44} /></span>
+                  </>
+                )
                 return (
                   <div key={side} className={`flex min-w-0 flex-1 items-center gap-3 ${right ? 'flex-row-reverse text-right' : ''}`}>
                     {avatar}
                     <div className="min-w-0">
-                      <div className={`truncate font-display text-lg leading-tight ${id === myTeam?.id ? 'text-brand-dark' : ''}`}>{t?.name ?? 'Team'}</div>
+                      <div className={`truncate font-display text-[15px] leading-tight sm:text-lg ${id === myTeam?.id ? 'text-brand-dark' : ''}`}>{t?.name ?? 'Team'}</div>
                       <div className="text-xs text-muted">{i?.record} · #{i?.rank}</div>
                       <div className="font-display text-3xl tabular-nums">{fmtPts(pts)}</div>
                     </div>
@@ -262,7 +272,7 @@ export default function MatchupTab() {
             </div>
             {!views ? <Spinner /> : (
               <div className="overflow-hidden rounded-lg border border-rule">
-                <div className="grid grid-cols-[1fr_2.75rem_1fr] border-b border-rule bg-mist text-xs font-medium text-muted">
+                <div className="grid grid-cols-[minmax(0,1fr)_2.25rem_minmax(0,1fr)] border-b border-rule bg-brand-soft text-xs font-semibold text-brand-dark sm:grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)]">
                   <div className="truncate px-3 py-1.5">{nameOf(game.home_team_id)}</div>
                   <div />
                   <div className="truncate px-3 py-1.5 text-right">{nameOf(game.away_team_id)}</div>
@@ -270,9 +280,9 @@ export default function MatchupTab() {
                 {starters.map((r, i) => <Row key={i} slot={r.slot} home={r.home} away={r.away} />)}
                 {bench.length > 0 && (
                   <>
-                    <div className="border-y border-rule bg-mist px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-muted">Bench</div>
+                    <div className="border-y border-rule bg-mist px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Bench</div>
                     {bench.map((r, i) => (
-                      <Row key={i} slot={r.home?.slot === 'IR' || r.away?.slot === 'IR' ? 'IR' : 'BN'} home={r.home} away={r.away} dim />
+                      <Row key={i} slot={r.home?.slot === 'IR' || r.away?.slot === 'IR' ? 'IR' : 'BN'} home={r.home} away={r.away} bench />
                     ))}
                   </>
                 )}

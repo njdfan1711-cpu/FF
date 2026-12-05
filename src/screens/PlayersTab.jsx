@@ -95,15 +95,15 @@ export default function PlayersTab() {
       <Card
         title="Players"
         subtitle={blind
-          ? 'Search every NFL player, whether or not he is on a roster. Bid in secret on any free agent, locked players included. Bids settle Tuesday at 12:00 AM Eastern: highest bid wins, a tie goes to the earlier bid. After that, any player who is not locked can be added right away, free, first come first served.'
-          : 'Search every NFL player, whether or not he is on a roster. Add any free agent who is not locked, right away. A player locks when his game kicks off and opens up again Tuesday at 12:00 AM Eastern.'}
+          ? 'Search every NFL player, including ones on a roster. Bid in secret on any free agent, locked ones too. Bids settle Tuesday 12:00 AM ET: highest bid wins, a tie goes to the earlier bid. After that, any unlocked free agent can be added free, first come first served.'
+          : 'Search every NFL player, including ones on a roster. Add any free agent who isn’t locked. Players lock at kickoff and open up Tuesday 12:00 AM ET.'}
       >
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <Badge tone={full ? 'out' : 'brand'}>Roster {roster.length}/{limit}</Badge>
           {blind && budget !== null && <Badge tone="gold">Budget left: {budget}</Badge>}
         </div>
         <div className="mb-3 flex flex-wrap gap-2">
-          <TextInput aria-label="Search players" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} className="!w-auto min-w-0 flex-1" />
+          <TextInput aria-label="Search players" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} className="!w-auto min-w-0 basis-full sm:basis-0 sm:flex-1" />
           <Select aria-label="Show" value={mode} onChange={(e) => setMode(e.target.value)} className="!w-auto">
             <option value="all">All Players</option>
             <option value="available">All Available</option>
