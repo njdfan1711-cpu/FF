@@ -6,7 +6,7 @@ import { toNum } from '../lib/rules'
 
 function Result({ data }) {
   if (!data) return null
-  const lists = [['Errors', data.errors, 'error'], ['Warnings', data.warnings, 'warn']]
+  const lists = [['Errors', data.errors, 'error'], ['Warnings', data.warnings, 'warn'], ['Games in the last 5 days', data.games, 'info']]
   const counts = Object.entries(data).filter(([, v]) => typeof v === 'number' || typeof v === 'string')
   return (
     <div className="mt-3 space-y-2">
@@ -34,6 +34,7 @@ export default function NflData() {
   const pull = useAction()
   const rank = useAction()
   const injuries = useAction()
+  const status = useAction()
 
   const go = (act, key, payload, msg) => act.run(async () => {
     setOut((o) => ({ ...o, [key]: null }))
@@ -88,6 +89,14 @@ export default function NflData() {
           {pull.busy ? 'Pulling…' : 'Pull stats for this week'}
         </Button>
         <Result data={out.pull} />
+      </Card>
+
+      <Card title="Live data check" subtitle="Is live scoring working? Shows when ESPN was last asked for scores and, for each recent game, whether its stats are saved. Run this if a finished game is missing stats.">
+        <ActionStatus error={status.error} done={status.done} />
+        <Button onClick={() => go(status, 'status', { action: 'liveStatus' }, 'Checked')} disabled={status.busy}>
+          {status.busy ? 'Checking…' : 'Check live data'}
+        </Button>
+        <Result data={out.status} />
       </Card>
 
       <Card title="Injury and suspension flags" subtitle="Updates the red Q / D / O / IR / SUSP pills from ESPN's injury report. This also runs by itself about once an hour while the site is being polled, so you only need this to refresh right now.">

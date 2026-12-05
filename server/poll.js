@@ -9,6 +9,7 @@ import { refreshInjuries } from './sync.js'
 const IDLE_REFRESH_MIN = 30   // on quiet days, refresh the scoreboard only this often
 const PRE_GAME_LEAD_MIN = 10  // start polling this long before kickoff
 const INJURY_REFRESH_MIN = 60 // injury flags (Q / D / O / IR / SUSP) are refreshed at most this often
+const FINAL_SETTLE_MIN = 20 // after a game ends, keep re-pulling its box score this long before locking it as final (ESPN fills in late)
 const LOOKBACK_HOURS = 48     // how far back an unfinished game is still worth resolving
 
 function check(res, what) {
@@ -77,6 +78,13 @@ export async function run(sb, body = {}, now = Date.now()) {
       o.home_score !== g.home_score || o.away_score !== g.away_score ||
       o.week !== g.week || Date.parse(o.kickoff_time) !== Date.parse(g.kickoff_time)
   }
+  // a finished game is only "settled" once its status has been unchanged for a while
+  const settled = (g) => {
+    const o = existingGames.get(g.id)
+    if (!o || o.status !== 'post' || gameChanged(g)) return false
+    const t = Date.parse(o.updated_at)
+    return !Number.isFinite(t) || now - t >= FINAL_SETTLE_MIN * 60e3
+  }
   const gameRows = games.filter(gameChanged).map((g) => ({ ...g, updated_at: iso(now) }))
   if (gameRows.length) {
     check(await sb.from('nfl_games').upsert(gameRows, { onConflict: 'id' }), 'upsert games')
@@ -88,7 +96,7 @@ export async function run(sb, body = {}, now = Date.now()) {
     g.status === 'in' ||
     (g.status === 'post' && (force || !existingGames.get(g.id)?.stats_final)))
 
-  const results = await Promise.allSettled(needStats.map((g) => pullGame(sb, g, now)))
+  const results = await Promise.allSettled(needStats.map((g) => pullGame(sb, g, now, force || settled(g))))
   let rowsChanged = 0
   const errors = []
   const warnings = []
@@ -124,7 +132,7 @@ export async function run(sb, body = {}, now = Date.now()) {
 }
 
 /** Pull one game's box score; write players + changed stat rows; mark final when the game is over. */
-async function pullGame(sb, g, now) {
+async function pullGame(sb, g, now, canFinalize) {
   const { players, stats, warnings } = await fetchGameStats(g.id)
   const stamp = new Date(now).toISOString()
 
@@ -148,8 +156,8 @@ async function pullGame(sb, g, now) {
     check(await sb.from('player_game_stats').upsert(changed, { onConflict: 'game_id,player_id' }), 'upsert stats')
   }
 
-  // Only mark final if the game is over AND we actually got a box score for it.
-  if (g.status === 'post' && stats.length > 0) {
+  // Only mark final if the game is over, we got a box score, and it has had time to settle (ESPN often fills in defense stats late).
+  if (g.status === 'post' && stats.length > 0 && canFinalize) {
     check(await sb.from('nfl_games').update({ stats_final: true }).eq('id', g.id), 'mark final')
   }
   return { changed: changed.length, warnings }

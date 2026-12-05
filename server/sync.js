@@ -2,7 +2,7 @@
 //   syncPlayers  - every team's fantasy-relevant roster + a "D/ST" row per team (the draftable player pool)
 //   syncSchedule - the whole regular-season NFL schedule (so weeks can be detected as finished)
 
-import { defId, defName, fetchInjuries, fetchRoster, fetchScoreboard, fetchTeams } from './espn.js'
+import { defId, defName, fetchInjuries, fetchRoster, fetchRosterInjuries, fetchScoreboard, fetchTeams } from './espn.js'
 
 function check(res, what) {
   if (res.error) throw new Error(`${what}: ${res.error.message}`)
@@ -73,9 +73,33 @@ export async function syncSchedule(sb, year) {
  * Players who are no longer on the report are cleared. If ESPN returns nothing at all, nothing is changed.
  */
 export async function refreshInjuries(sb, now = Date.now()) {
-  const list = await fetchInjuries()
-  if (list.length === 0) throw new Error('ESPN returned no injury data, so nothing was changed')
   const stamp = new Date(now).toISOString()
+  const notes = []
+
+  // 1. ESPN's league-wide injury report (one request)
+  let list = []
+  let source = 'injury report'
+  try {
+    const r = await fetchInjuries()
+    list = r.list
+    if (!list.some((x) => x.status)) notes.push(`injury report gave nothing usable (${r.shape})`)
+  } catch (e) {
+    notes.push(`injury report failed (${e?.message || e})`)
+  }
+  // 2. If that gave nothing, read the flags off every team's roster instead (32 requests)
+  if (!list.some((x) => x.status)) {
+    try {
+      const r = await fetchRosterInjuries()
+      list = r.list
+      source = `team rosters (${r.rosters} read)`
+      if (!list.some((x) => x.status)) notes.push(`rosters gave nothing usable (${r.rosters} rosters read, ${list.length} players)`)
+    } catch (e) {
+      notes.push(`rosters failed (${e?.message || e})`)
+    }
+  }
+  if (!list.some((x) => x.status)) {
+    throw new Error(`No injury data could be read from ESPN, so nothing was changed. ${notes.join('; ')}`)
+  }
 
   const flagged = new Map(list.filter((x) => x.status).map((x) => [x.id, x]))
   const ids = [...flagged.keys()]
@@ -98,9 +122,10 @@ export async function refreshInjuries(sb, now = Date.now()) {
 
   const count = (code) => rows.filter((r) => r.injury_status === code).length
   return {
-    reportEntries: list.length, flagged: rows.length, cleared: stale.length,
+    source, reportEntries: list.length, flagged: rows.length, cleared: stale.length,
     notInPlayerPool: ids.length - have.length,
     questionable: count('Q'), doubtful: count('D'), out: count('O'),
     injuredReserve: count('IR'), pup: count('PUP'), suspended: count('SUSP'),
+    warnings: notes,
   }
 }

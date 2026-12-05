@@ -10,10 +10,11 @@ const STATUS = {
   declined: ['Declined', 'neutral'],
   rejected: ['Rejected by commissioner', 'out'],
   cancelled: ['Cancelled', 'neutral'],
+  expired: ['Expired', 'neutral'],
 }
 
 export default function TradesTab() {
-  const { league, teams, myTeam, isCommissioner } = useLeague()
+  const { league, teams, myTeam, isCommissioner, refreshAlerts } = useLeague()
   const [ds, setDs] = useState(null)
   const [rosters, setRosters] = useState(null)
   const [owned, setOwned] = useState([])
@@ -32,6 +33,7 @@ export default function TradesTab() {
 
   const load = useCallback(async () => {
     try {
+      await supabase.rpc('expire_stale_trades') // closes any trade that ran out of time before we list them
       const season = unwrap(await supabase.rpc('upcoming_draft_season', { p_league: league.id }))
       const [r, po, tr] = await Promise.all([
         supabase.from('roster_entries').select('team_id, player_id, players(full_name, position, nfl_team)').eq('league_id', league.id).eq('active', true),
@@ -95,7 +97,7 @@ export default function TradesTab() {
     await load()
   }, 'Trade offered')
 
-  const call = (fn, args, msg) => act.run(async () => { unwrap(await supabase.rpc(fn, args)); await load() }, msg)
+  const call = (fn, args, msg) => act.run(async () => { unwrap(await supabase.rpc(fn, args)); await load(); refreshAlerts?.() }, msg)
 
   if (trades === null || rosters === null) return <Spinner />
 
@@ -125,7 +127,12 @@ export default function TradesTab() {
         ))}
       </div>
       {t.note && <p className="mt-2 text-sm text-muted">“{t.note}”</p>}
-      {t.commissioner_note && <p className="mt-1 text-xs text-muted">Commissioner: {t.commissioner_note}</p>}
+      {t.commissioner_note && <p className="mt-1 text-xs text-muted">{t.status === 'expired' ? '' : 'Commissioner: '}{t.commissioner_note}</p>}
+      {open.includes(t) && t.expires_at && (
+        <p className="mt-1 text-xs text-muted">
+          {t.status === 'pending_partner' ? 'The other GM has until' : 'The commissioner has until'} {new Date(t.expires_at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} to answer, then this trade is cancelled automatically.
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap gap-2">
         {t.status === 'pending_partner' && t.partner_team_id === myTeam?.id && (
           <>

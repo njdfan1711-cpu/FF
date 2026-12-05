@@ -12,11 +12,14 @@ import ProfileTab from './ProfileTab'
 import DraftTab from './DraftTab'
 import KeepersTab from './KeepersTab'
 import CommissionerTools from '../commissioner/CommissionerTools'
+import { TradeBanner, TradePopup } from '../components/TradeAlerts'
+import { pingStats } from '../lib/refreshStats'
 
 export default function LeagueApp({ session, leagueId, memberships, onSwitch, onAddLeague }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState('league')
+  const [alerts, setAlerts] = useState([])
 
   const load = useCallback(async () => {
     try {
@@ -34,6 +37,27 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
 
   useEffect(() => { load() }, [load])
 
+  // Trades waiting on me (also expires any trade that ran out of time). Checked every minute and when the tab comes back into view.
+  const loadAlerts = useCallback(async () => {
+    const { data, error } = await supabase.rpc('my_trade_alerts', { p_league: leagueId })
+    if (!error) setAlerts(data ?? [])
+  }, [leagueId])
+  useEffect(() => {
+    loadAlerts()
+    const iv = setInterval(loadAlerts, 60000)
+    const onVis = () => { if (document.visibilityState === 'visible') loadAlerts() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', onVis) }
+  }, [loadAlerts])
+
+  // Keeps NFL scores fresh while the site is open, in case the background job is not running
+  useEffect(() => {
+    const tick = () => { if (document.visibilityState === 'visible') pingStats() }
+    tick()
+    const iv = setInterval(tick, 60000)
+    return () => clearInterval(iv)
+  }, [])
+
   if (error && !data) {
     return (
       <div className="mx-auto max-w-md space-y-3 p-6">
@@ -48,7 +72,7 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
   const myTeam = data.teams.find((t) => t.owner_id === userId) ?? null
   const isCommissioner = data.members.find((m) => m.user_id === userId)?.role === 'commissioner'
 
-  const ctx = { session, userId, ...data, myTeam, isCommissioner, reload: load }
+  const ctx = { session, userId, ...data, myTeam, isCommissioner, reload: load, refreshAlerts: loadAlerts }
 
   const tabs = [
     { id: 'league', label: 'League' },
@@ -98,6 +122,9 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
         </header>
 
         <Tabs tabs={tabs} value={current} onChange={setTab} className="mb-4" />
+
+        {current !== 'trades' && <TradeBanner alerts={alerts} onReview={() => setTab('trades')} />}
+        <TradePopup alerts={alerts} userId={userId} onReview={() => setTab('trades')} />
 
         {current === 'league' && <LeagueTab />}
         {current === 'team' && <TeamTab />}

@@ -63,9 +63,26 @@ export async function fetchTeams() {
   return parseTeams(await getJson(`${BASE}/teams?limit=40`))
 }
 
-/** League-wide injury report -> [{ id, status, note }] (status is Q / D / O / IR / PUP / SUSP). */
+/** League-wide injury report -> { list: [{ id, status, note }], shape } (status is Q / D / O / IR / PUP / SUSP). */
 export async function fetchInjuries() {
-  return parseInjuries(await getJson(`${BASE}/injuries`))
+  const json = await getJson(`${BASE}/injuries`)
+  return { list: parseInjuries(json), shape: describeShape(json) }
+}
+
+/** Fallback: every team's roster carries an injuries array per player. 32 requests, run 8 at a time. */
+export async function fetchRosterInjuries() {
+  const teams = await fetchTeams()
+  const list = []
+  let rosters = 0
+  for (let i = 0; i < teams.length; i += 8) {
+    const part = await Promise.allSettled(teams.slice(i, i + 8).map((t) => getJson(`${BASE}/teams/${t.id}/roster`)))
+    for (const r of part) {
+      if (r.status !== 'fulfilled') continue
+      rosters++
+      list.push(...parseRosterInjuries(r.value))
+    }
+  }
+  return { list, rosters }
 }
 
 export async function fetchRoster(teamId, abbr) {
@@ -147,30 +164,72 @@ export function parseRoster(json, abbr) {
   return out
 }
 
-/** ESPN status words -> the short codes shown as red pills. Anything else (e.g. "Active") is not flagged. */
-export function normInjury(text) {
-  const t = String(text ?? '').toLowerCase()
-  if (!t) return null
+const idFromRef = (ref) => /athletes\/(\d+)/.exec(String(ref ?? ''))?.[1]
+
+/** ESPN status words (a string, or a { name, type, description } object) -> the short codes shown as red pills. Anything else (e.g. "Active") is not flagged. */
+export function normInjury(input) {
+  const raw = input && typeof input === 'object'
+    ? [input.name, input.type, input.description, input.abbreviation].filter((x) => typeof x === 'string').join(' ')
+    : input
+  const t = String(raw ?? '').toLowerCase().replace(/[_-]+/g, ' ')
+  if (!t.trim()) return null
   if (/suspen/.test(t)) return 'SUSP'
-  if (/injured reserve|reserve\/injured|\bir\b/.test(t)) return 'IR'
+  if (/injured reserve|reserve.?injured|\bir\b/.test(t)) return 'IR'
   if (/\bpup\b|physically unable/.test(t)) return 'PUP'
   if (/doubtful/.test(t)) return 'D'
-  if (/questionable|day-to-day|day to day/.test(t)) return 'Q'
+  if (/questionable|day ?to ?day/.test(t)) return 'Q'
   if (/\bout\b/.test(t)) return 'O'
   return null
 }
 
-/** /injuries -> one entry per injured player. Reads the athlete id from athlete.id or from an athlete $ref link. */
+/** A short description of what ESPN sent back, for error messages when nothing could be read from it. */
+export function describeShape(json) {
+  if (!json || typeof json !== 'object') return `the response was ${json === null ? 'empty' : typeof json}`
+  const keys = Object.keys(json).slice(0, 10).join(', ') || 'none'
+  const arr = Array.isArray(json.injuries) ? json.injuries : null
+  const first = arr?.[0]
+  return `top-level keys: ${keys}${arr ? `; "injuries" has ${arr.length} entries` : ''}${first && typeof first === 'object' ? `; first entry keys: ${Object.keys(first).slice(0, 10).join(', ')}` : ''}`
+}
+
+/**
+ * /injuries -> one entry per injured player. Walks the whole response looking for records that have an athlete and a
+ * status, so it still works if ESPN nests them differently. Reads the id from athlete.id, athleteId, or a $ref link.
+ */
 export function parseInjuries(json) {
   const out = []
-  for (const team of json?.injuries ?? []) {
-    for (const i of team?.injuries ?? []) {
-      const id = String(i?.athlete?.id ?? /athletes\/(\d+)/.exec(String(i?.athlete?.$ref ?? ''))?.[1] ?? '')
-      if (!id) continue
-      const status = normInjury(i?.status) ?? normInjury(i?.type?.description) ?? normInjury(i?.type?.name)
-      const note = [i?.details?.type, i?.details?.detail].filter(Boolean).join(': ').slice(0, 120) || null
-      out.push({ id, status, note })
+  const seen = new Set()
+  const visit = (node, depth) => {
+    if (!node || typeof node !== 'object' || depth > 8) return
+    if (Array.isArray(node)) { for (const n of node) visit(n, depth + 1); return }
+    const id = String(node.athlete?.id ?? node.athleteId ?? node.athlete_id ?? idFromRef(node.athlete?.$ref) ?? '')
+    if (id && node.status != null) {
+      if (!seen.has(id)) {
+        seen.add(id)
+        const d = node.details ?? {}
+        const note = [d.type, d.detail].filter(Boolean).join(': ').slice(0, 120)
+          || (typeof node.shortComment === 'string' ? node.shortComment.slice(0, 120) : '') || null
+        out.push({ id, status: normInjury(node.status) ?? normInjury(node.type), note })
+      }
+      return
     }
+    for (const v of Object.values(node)) visit(v, depth + 1)
+  }
+  visit(json, 0)
+  return out
+}
+
+/** /teams/{id}/roster -> [{ id, status, note }] for every athlete (status comes from his injuries entry or his roster status). */
+export function parseRosterInjuries(json) {
+  const items = []
+  for (const g of json?.athletes ?? []) {
+    if (Array.isArray(g?.items)) items.push(...g.items)
+    else if (g?.id) items.push(g)
+  }
+  const out = []
+  for (const a of items) {
+    if (!a?.id) continue
+    const inj = Array.isArray(a.injuries) ? a.injuries[0] : null
+    out.push({ id: String(a.id), status: normInjury(inj?.status) ?? normInjury(inj?.type) ?? normInjury(a.status), note: null })
   }
   return out
 }
