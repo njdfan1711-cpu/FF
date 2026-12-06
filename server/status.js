@@ -42,6 +42,7 @@ export async function liveStatus(sb, now = Date.now()) {
     lines.push(`${label}: ${state}; stats ${g.stats_final ? 'locked as final' : 'not locked yet'}; ${all} player rows, ${def} defense rows`)
     if (g.status === 'pre' && now - kick > 4 * 3600e3) warnings.push(`${g.away_abbr} @ ${g.home_abbr} still shows "not started" ${ago(now - kick).replace(' ago', '')} after kickoff, so the scoreboard has not been refreshed.`)
     if (g.status === 'post' && all === 0) warnings.push(`${g.away_abbr} @ ${g.home_abbr} is final but has no stats saved. Use "Pull stats for a week" below for week ${g.week}.`)
+    if (all > 0 && all === def) warnings.push(`${g.away_abbr} @ ${g.home_abbr} has only defense rows and no individual players. Run "Sync players" (step 1), then pull stats for week ${g.week} again.`)
     if (all > 0 && def === 0) warnings.push(`${g.away_abbr} @ ${g.home_abbr} has player stats but no defense (D/ST) rows. Pull stats for week ${g.week} again.`)
     if (g.status === 'post' && !g.stats_final && all > 0) warnings.push(`${g.away_abbr} @ ${g.home_abbr} is final but its stats are not locked yet. They are re-checked for about 20 minutes after the final whistle.`)
   }

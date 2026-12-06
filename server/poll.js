@@ -140,7 +140,15 @@ async function pullGame(sb, g, now, canFinalize) {
     const ks = check(await sb.from('players').select('id,nfl_team').eq('position', 'K').in('nfl_team', abbrs), 'read kickers') || []
     for (const k of ks) knownKickers[k.nfl_team] ??= k.id
   }
-  const { players, stats, warnings } = await fetchGameStats(g.id, knownKickers)
+  const lookupPositions = async (ids) => {
+    const map = {}
+    for (let i = 0; i < ids.length; i += 150) {
+      const rows = check(await sb.from('players').select('id,position').in('id', ids.slice(i, i + 150)), 'read positions') || []
+      for (const r of rows) map[r.id] = r.position
+    }
+    return map
+  }
+  const { players, stats, warnings } = await fetchGameStats(g.id, knownKickers, lookupPositions)
   const stamp = new Date(now).toISOString()
 
   if (players.length) {

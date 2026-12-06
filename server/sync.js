@@ -108,7 +108,7 @@ export async function refreshInjuries(sb, now = Date.now()) {
   for (const part of chunk(ids, 150)) {
     have.push(...(check(await sb.from('players').select('id,full_name,position,nfl_team').in('id', part), 'read players') || []))
   }
-  const rows = have.map((p) => ({ ...p, injury_status: flagged.get(p.id).status, injury_note: flagged.get(p.id).note, updated_at: stamp }))
+  const rows = have.map((p) => ({ ...p, injury_status: flagged.get(p.id).status, injury_note: flagged.get(p.id).note, injury_comment: flagged.get(p.id).comment ?? null, updated_at: stamp }))
   for (const part of chunk(rows, 300)) {
     check(await sb.from('players').upsert(part, { onConflict: 'id' }), 'save injury flags')
   }
@@ -116,7 +116,7 @@ export async function refreshInjuries(sb, now = Date.now()) {
   const current = check(await sb.from('players').select('id').not('injury_status', 'is', null), 'read flagged players') || []
   const stale = current.map((r) => r.id).filter((id) => !flagged.has(id))
   for (const part of chunk(stale, 150)) {
-    check(await sb.from('players').update({ injury_status: null, injury_note: null, updated_at: stamp }).in('id', part), 'clear injury flags')
+    check(await sb.from('players').update({ injury_status: null, injury_note: null, injury_comment: null, updated_at: stamp }).in('id', part), 'clear injury flags')
   }
   check(await sb.from('poll_state').update({ last_injuries_at: stamp }).eq('id', 1), 'record injury refresh')
 

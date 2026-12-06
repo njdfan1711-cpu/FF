@@ -11,6 +11,17 @@ const STATUS = {
   rejected: ['Rejected by commissioner', 'out'],
   cancelled: ['Cancelled', 'neutral'],
   expired: ['Expired', 'neutral'],
+  countered: ['Countered', 'gold'],
+}
+
+// Colored action pills: green = yes, red = no, yellow = counter
+const PILL = {
+  green: 'bg-alive text-white hover:brightness-95',
+  red: 'bg-out text-white hover:brightness-95',
+  yellow: 'bg-amber-400 text-ink hover:bg-amber-300',
+}
+function Pill({ tone, ...props }) {
+  return <button type="button" {...props} className={`rounded-full px-4 py-1.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${PILL[tone]}`} />
 }
 
 export default function TradesTab() {
@@ -24,6 +35,7 @@ export default function TradesTab() {
   const [get, setGet] = useState(new Set())
   const [note, setNote] = useState('')
   const [building, setBuilding] = useState(false)
+  const [counterOf, setCounterOf] = useState(null) // the offer being countered, or null
   const [error, setError] = useState('')
   const act = useAction()
 
@@ -90,12 +102,30 @@ export default function TradesTab() {
     ...[...give].map((k) => k.startsWith('p:') ? { from: myTeam.id, kind: 'player', player_id: k.slice(2) } : { from: myTeam.id, kind: 'pick', round: Number(k.split(':')[1]), original: k.split(':')[2] }),
     ...[...get].map((k) => k.startsWith('p:') ? { from: partner, kind: 'player', player_id: k.slice(2) } : { from: partner, kind: 'pick', round: Number(k.split(':')[1]), original: k.split(':')[2] }),
   ]
+  const closeBuilder = () => { setBuilding(false); setCounterOf(null); setGive(new Set()); setGet(new Set()); setNote(''); setPartner('') }
   const propose = () => act.run(async () => {
     if (!partner) throw new Error('Choose a team to trade with.')
-    unwrap(await supabase.rpc('propose_trade', { p_proposer: myTeam.id, p_partner: partner, p_items: items(), p_note: note }))
-    setBuilding(false); setGive(new Set()); setGet(new Set()); setNote(''); setPartner('')
+    if (counterOf) {
+      unwrap(await supabase.rpc('counter_trade', { p_trade: counterOf.id, p_items: items(), p_note: note }))
+    } else {
+      unwrap(await supabase.rpc('propose_trade', { p_proposer: myTeam.id, p_partner: partner, p_items: items(), p_note: note }))
+    }
+    closeBuilder()
     await load()
-  }, 'Trade offered')
+    refreshAlerts?.()
+  }, counterOf ? 'Counter-offer sent' : 'Trade offered')
+
+  // Counter: open the builder pre-filled with the offer, with me as the one proposing
+  const startCounter = (t) => {
+    const key = (i) => (i.kind === 'player' ? `p:${i.player_id}` : `k:${i.pick_round}:${i.pick_original_team_id}`)
+    setCounterOf(t)
+    setPartner(t.proposer_team_id)
+    setGive(new Set(t.trade_items.filter((i) => i.from_team_id === myTeam.id).map(key)))
+    setGet(new Set(t.trade_items.filter((i) => i.from_team_id === t.proposer_team_id).map(key)))
+    setNote('')
+    setBuilding(true)
+    act.setError?.(''); act.setDone?.('')
+  }
 
   const call = (fn, args, msg) => act.run(async () => { unwrap(await supabase.rpc(fn, args)); await load(); refreshAlerts?.() }, msg)
 
@@ -126,6 +156,7 @@ export default function TradesTab() {
           </div>
         ))}
       </div>
+      {t.countered_from && <p className="mt-2 text-xs font-medium text-gold">Counter-offer to an earlier trade</p>}
       {t.note && <p className="mt-2 text-sm text-muted">“{t.note}”</p>}
       {t.commissioner_note && <p className="mt-1 text-xs text-muted">{t.status === 'expired' ? '' : 'Commissioner: '}{t.commissioner_note}</p>}
       {open.includes(t) && t.expires_at && (
@@ -136,17 +167,18 @@ export default function TradesTab() {
       <div className="mt-2 flex flex-wrap gap-2">
         {t.status === 'pending_partner' && t.partner_team_id === myTeam?.id && (
           <>
-            <Button small disabled={act.busy} onClick={() => call('respond_trade', { p_trade: t.id, p_accept: true }, 'Accepted. It now needs the commissioner’s approval.')}>Accept</Button>
-            <Button small variant="secondary" disabled={act.busy} onClick={() => call('respond_trade', { p_trade: t.id, p_accept: false }, 'Trade declined')}>Decline</Button>
+            <Pill tone="green" disabled={act.busy} onClick={() => call('respond_trade', { p_trade: t.id, p_accept: true }, 'Accepted. It now needs the commissioner’s approval.')}>Accept</Pill>
+            <Pill tone="red" disabled={act.busy} onClick={() => call('respond_trade', { p_trade: t.id, p_accept: false }, 'Trade declined')}>Decline</Pill>
+            <Pill tone="yellow" disabled={act.busy} onClick={() => startCounter(t)}>Counter</Pill>
           </>
         )}
         {t.status === 'pending_commissioner' && isCommissioner && (
           <>
-            <Button small disabled={act.busy} onClick={() => call('decide_trade', { p_trade: t.id, p_approve: true, p_note: null }, 'Trade approved and completed')}>Approve</Button>
-            <Button small variant="secondary" disabled={act.busy} onClick={() => {
+            <Pill tone="green" disabled={act.busy} onClick={() => call('decide_trade', { p_trade: t.id, p_approve: true, p_note: null }, 'Trade approved and completed')}>Approve</Pill>
+            <Pill tone="red" disabled={act.busy} onClick={() => {
               const n = window.prompt('Reason (optional):')
               if (n !== null) call('decide_trade', { p_trade: t.id, p_approve: false, p_note: n }, 'Trade rejected')
-            }}>Reject</Button>
+            }}>Reject</Pill>
           </>
         )}
         {open.includes(t) && (t.proposer_team_id === myTeam?.id || isCommissioner) && (
@@ -184,11 +216,12 @@ export default function TradesTab() {
       <Card
         title="Trades"
         subtitle={`Both GMs must agree, then the commissioner approves. Rosters can't go over ${limit} players and no team can hold more than ${maxPicks} picks in the ${ds} draft.`}
-        action={myTeam && !building && <Button small onClick={() => setBuilding(true)}>Propose a trade</Button>}
+        action={myTeam && !building && <Button small className="whitespace-nowrap" onClick={() => setBuilding(true)}>Propose a trade</Button>}
       >
         {building && myTeam && (
           <div className="space-y-3">
-            <Select aria-label="Trade partner" value={partner} onChange={(e) => { setPartner(e.target.value); setGet(new Set()) }}>
+            {counterOf && <Notice tone="info">Countering {nameOf(counterOf.proposer_team_id)}’s offer. Change what each side sends, then send it back. Their original offer is closed as “Countered”.</Notice>}
+            <Select aria-label="Trade partner" value={partner} disabled={!!counterOf} onChange={(e) => { setPartner(e.target.value); setGet(new Set()) }}>
               <option value="">Trade with…</option>
               {teams.filter((t) => t.id !== myTeam.id).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </Select>
@@ -206,8 +239,8 @@ export default function TradesTab() {
               </>
             )}
             <div className="flex gap-2">
-              <Button disabled={act.busy || !partner || give.size + get.size === 0 || problems.length > 0} onClick={propose}>Send offer</Button>
-              <Button variant="ghost" onClick={() => setBuilding(false)}>Close</Button>
+              <Button disabled={act.busy || !partner || give.size + get.size === 0 || problems.length > 0} onClick={propose}>{counterOf ? 'Send counter-offer' : 'Send offer'}</Button>
+              <Button variant="ghost" onClick={closeBuilder}>{counterOf ? 'Cancel counter' : 'Close'}</Button>
             </div>
           </div>
         )}

@@ -36,7 +36,7 @@ export function normPos(abbr) {
 
 // ---------------------------------------------------------------- fetching
 
-async function getJson(url) {
+export async function getJson(url) {
   const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10_000) })
   if (!res.ok) throw new Error(`ESPN ${res.status} for ${url}`)
   return await res.json()
@@ -56,8 +56,24 @@ export async function fetchScoreboard(opts = {}) {
 }
 
 /** knownKickers = { KC: '<player id>' } lets a kicker's line be built from the scoring plays if ESPN's box score leaves him out. */
-export async function fetchGameStats(gameId, knownKickers = {}) {
-  return parseBoxscore(await getJson(`${BASE}/summary?event=${gameId}`), knownKickers)
+export async function fetchGameStats(gameId, knownKickers = {}, lookupPositions = null) {
+  const json = await getJson(`${BASE}/summary?event=${gameId}`)
+  // ESPN's box score often leaves each player's position off, so positions come from our own player list
+  const ids = boxscoreAthleteIds(json)
+  const positionById = ids.length && lookupPositions ? await lookupPositions(ids) : {}
+  return parseBoxscore(json, knownKickers, positionById)
+}
+
+/** Every athlete id that appears in a box score's passing, rushing, receiving and kicking groups. */
+export function boxscoreAthleteIds(json) {
+  const ids = new Set()
+  for (const block of json?.boxscore?.players ?? []) {
+    for (const cat of block?.statistics ?? []) {
+      if (!['passing', 'rushing', 'receiving', 'kicking', 'fumbles'].includes(cat?.name)) continue
+      for (const row of cat?.athletes ?? []) if (row?.athlete?.id) ids.add(String(row.athlete.id))
+    }
+  }
+  return [...ids]
 }
 
 export async function fetchTeams() {
@@ -209,7 +225,8 @@ export function parseInjuries(json) {
         const d = node.details ?? {}
         const note = [d.type, d.detail].filter(Boolean).join(': ').slice(0, 120)
           || (typeof node.shortComment === 'string' ? node.shortComment.slice(0, 120) : '') || null
-        out.push({ id, status: normInjury(node.status) ?? normInjury(node.type), note })
+        const comment = [node.longComment, node.shortComment].find((x) => typeof x === 'string' && x.trim())
+        out.push({ id, status: normInjury(node.status) ?? normInjury(node.type), note, comment: comment ? comment.trim().slice(0, 700) : null })
       }
       return
     }
@@ -275,14 +292,14 @@ const FG_DIST = /(\d+)\s*(?:yd|yard)/i
  * Parses ESPN's /summary payload. Player columns are looked up by LABEL (not position).
  * Returns { players, stats, warnings } where players/stats include one "DEF-<TEAM>" row per team.
  */
-export function parseBoxscore(json, knownKickers = {}) {
+export function parseBoxscore(json, knownKickers = {}, positionById = {}) {
   const warnings = []
   const players = new Map()
   const stats = new Map()
   const teams = {}
   const teamOf = (abbr) => (teams[abbr] ??= {
     id: '', abbr, name: abbr, homeAway: null, ts: {},
-    sacks: 0, hasSackCol: false, intsThrown: 0, fumLost: 0, kickers: [], cats: new Set(),
+    sacks: 0, hasSackCol: false, intsThrown: 0, fumLost: 0, kickers: [], cats: new Set(), unknown: new Map(),
   })
 
   for (const t of json?.boxscore?.teams ?? []) {
@@ -324,8 +341,13 @@ export function parseBoxscore(json, knownKickers = {}) {
         }
 
         // anyone in the kicking category is a kicker, even if ESPN leaves his position off the box score
-        const pos = cat.name === 'kicking' ? 'K' : normPos(a.position?.abbreviation)
-        if (!FANTASY_POSITIONS.has(pos)) continue
+        // position: from the box score if it has one, else from our player list; a passer with neither is a QB
+        const pos = cat.name === 'kicking' ? 'K'
+          : (normPos(a.position?.abbreviation) || normPos(positionById[id]) || (cat.name === 'passing' ? 'QB' : ''))
+        if (!FANTASY_POSITIONS.has(pos)) {
+          if (!pos && ['rushing', 'receiving'].includes(cat.name)) T.unknown.set(id, a.displayName ?? id)
+          continue
+        }
         if (!players.has(id)) {
           players.set(id, { id, full_name: a.displayName ?? a.fullName ?? 'Unknown', position: pos, nfl_team: abbr })
         }
@@ -388,6 +410,12 @@ export function parseBoxscore(json, knownKickers = {}) {
     events.push({ abbr, kind, delta, dist: kind === 'fg' ? Number(FG_DIST.exec(`${p.text ?? ''} ${p.shortText ?? ''}`)?.[1]) || null : null })
   }
   const lastScore = { home: prevH, away: prevA }
+
+  for (const T of Object.values(teams)) {
+    if (T.unknown.size) {
+      warnings.push(`${T.abbr}: ${T.unknown.size} player(s) skipped because ESPN gives no position for them and they are not in the player list yet (${[...T.unknown.values()].slice(0, 3).join(', ')}). Run "Sync players" (step 1) and pull this week again.`)
+    }
+  }
 
   // ---- kicker distances: each team's FGs go to that team's kicker
   for (const T of Object.values(teams)) {

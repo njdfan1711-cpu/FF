@@ -3,7 +3,9 @@ import { X } from 'lucide-react'
 import { supabase, unwrap } from '../lib/supabase'
 import { Badge, Spinner, useLeague } from '../ui'
 import { fmtPts } from '../lib/lineup'
+import { loadPlayerInfo } from '../lib/playerInfo'
 import TeamLogo from './TeamLogo'
+import StatusPills from './StatusPills'
 
 const G = {
   passing: { g: 'Passing', cols: [['pass_yds', 'Yds'], ['pass_td', 'TD'], ['pass_int', 'Int'], ['pass_sacked', 'Sack']] },
@@ -27,6 +29,105 @@ const POS_TONE = { QB: 'brand', RB: 'alive', WR: 'gold', TE: 'out', K: 'neutral'
 
 const cellNum = (v) => (v === null || v === undefined ? '–' : Number(v) % 1 ? Number(v).toFixed(1) : String(Number(v)))
 
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '')
+
+/** "6 rec, 70 yds, 1 TD" style summary of the player's most recent finished game, from our own stats. */
+function lastGameSummary(rows, pos) {
+  const r = [...rows].reverse().find((x) => !x.bye && x.stats && x.status === 'post')
+  if (!r) return null
+  const n = (k) => Number(r.stats?.[k] ?? 0)
+  const rush = n('rush_att') || n('rush_yds') ? `${n('rush_att')} carries for ${n('rush_yds')} yds${n('rush_td') ? `, ${n('rush_td')} TD` : ''}` : ''
+  const rec = n('rec') || n('rec_yds') ? `${n('rec')} catches for ${n('rec_yds')} yds${n('rec_td') ? `, ${n('rec_td')} TD` : ''}` : ''
+  const pass = n('pass_yds') || n('pass_td') ? `${n('pass_yds')} pass yds, ${n('pass_td')} TD, ${n('pass_int')} INT` : ''
+  const kick = n('fg_att') || n('xp_att') || n('xp_made') ? `${n('fg_made')}/${n('fg_att')} FG, ${n('xp_made')}/${n('xp_att') || n('xp_made')} XP` : ''
+  const def = r.stats?.def_pts_allowed !== null && r.stats?.def_pts_allowed !== undefined
+    ? `${n('def_pts_allowed')} points allowed, ${n('def_sacks')} sacks, ${n('def_int')} INT, ${n('def_fum_rec')} fumble recoveries` : ''
+  const fum = n('fum_lost') ? `${n('fum_lost')} fumble${n('fum_lost') === 1 ? '' : 's'} lost` : ''
+  const order = pos === 'QB' ? [pass, rush, fum] : pos === 'RB' ? [rush, rec, fum] : pos === 'K' ? [kick] : pos === 'DEF' ? [def] : [rec, rush, fum]
+  const won = r.team_score > r.opp_score, tie = r.team_score === r.opp_score
+  return {
+    head: `Week ${r.week}, ${r.is_home ? 'vs' : '@'} ${r.opp}: ${tie ? 'T' : won ? 'W' : 'L'} ${r.team_score}–${r.opp_score}`,
+    line: order.filter(Boolean).join(' · ') || 'No stats recorded',
+    points: r.points,
+  }
+}
+
+function Section({ title, children }) {
+  return (
+    <section className="rounded-lg border border-rule">
+      <h3 className="border-b border-rule bg-mist px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{title}</h3>
+      <div className="p-3 text-sm text-ink">{children}</div>
+    </section>
+  )
+}
+
+function InfoTab({ playerId, prof, last, info, infoError }) {
+  const comment = prof?.injury_comment
+  return (
+    <div className="space-y-3">
+      <Section title="Injury status">
+        {prof?.injury_status ? (
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2"><StatusPills status={prof.injury_status} note={prof.injury_note} />{prof.injury_note && <span>{prof.injury_note}</span>}</div>
+            {comment && <p className="text-muted">{comment}</p>}
+          </div>
+        ) : <p className="text-muted">No injury listed.</p>}
+      </Section>
+
+      <Section title="Last game">
+        {last ? (
+          <div>
+            <div className="font-medium">{last.head}</div>
+            <div className="text-muted">{last.line}</div>
+            <div className="mt-1 text-xs text-muted">{fmtPts(last.points)} fantasy points in your league</div>
+          </div>
+        ) : <p className="text-muted">No finished games yet this season.</p>}
+      </Section>
+
+      <Section title="Practice report">
+        {info === null && !infoError ? <Spinner /> : info?.practice?.length ? (
+          <ul className="space-y-1.5">
+            {info.practice.map((p, i) => <li key={i}>{p.text}{p.date ? <span className="ml-1 text-xs text-muted">({fmtDate(p.date)})</span> : null}</li>)}
+          </ul>
+        ) : <p className="text-muted">No practice report found for this week.</p>}
+      </Section>
+
+      <Section title="Latest news">
+        {infoError ? <p className="text-out">Couldn’t load news: {infoError}</p>
+          : info === null ? <Spinner />
+          : info.defense ? <p className="text-muted">Team defenses don’t have player news.</p>
+          : info.news?.length ? (
+            <ul className="space-y-3">
+              {info.news.map((n, i) => (
+                <li key={i}>
+                  <div className="font-medium">{n.headline}</div>
+                  {n.summary && <p className="mt-0.5 text-muted">{n.summary}</p>}
+                  <div className="mt-0.5 text-xs text-muted">{[fmtDate(n.date), n.source].filter(Boolean).join(' · ')}</div>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-muted">No recent news found.</p>}
+      </Section>
+
+      {info?.bio && (
+        <Section title="Bio">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
+            {info.bio.jersey && <span>#{info.bio.jersey}</span>}
+            {info.bio.age && <span>Age {info.bio.age}</span>}
+            {info.bio.height && <span>{info.bio.height}</span>}
+            {info.bio.weight && <span>{info.bio.weight}</span>}
+            {info.bio.college && <span>{info.bio.college}</span>}
+            {info.bio.experience !== null && info.bio.experience !== undefined && <span>{info.bio.experience} yr{info.bio.experience === 1 ? '' : 's'} pro</span>}
+          </div>
+        </Section>
+      )}
+      {/^\d+$/.test(playerId) && (
+        <p className="text-xs"><a className="text-brand hover:underline" href={`https://www.espn.com/nfl/player/_/id/${playerId}`} target="_blank" rel="noreferrer">Open full ESPN player page</a></p>
+      )}
+    </div>
+  )
+}
+
 function Result({ r }) {
   if (r.status === 'post') {
     const w = r.team_score > r.opp_score, t = r.team_score === r.opp_score
@@ -45,6 +146,10 @@ function PlayerStatsModal({ playerId, name, position, team, onClose }) {
   const [info, setInfo] = useState({ position, team })
   const [log, setLog] = useState(null)
   const [error, setError] = useState('')
+  const [tab, setTab] = useState('stats')
+  const [prof, setProf] = useState(null)       // bye week, owner, injury (database file 18)
+  const [news, setNews] = useState(null)       // ESPN notes, loaded when the Info tab is opened
+  const [newsError, setNewsError] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -62,12 +167,29 @@ function PlayerStatsModal({ playerId, name, position, team, onClose }) {
   }, [league.id, league.current_season, playerId, position, team])
 
   useEffect(() => {
+    let alive = true
+    supabase.rpc('player_profile', { p_league: league.id, p_player: playerId }).then(({ data }) => {
+      if (alive && data?.[0]) setProf(data[0])
+    })
+    return () => { alive = false }
+  }, [league.id, playerId])
+
+  useEffect(() => {
+    if (tab !== 'info' || news !== null || newsError) return undefined
+    let alive = true
+    loadPlayerInfo(playerId).then((d) => { if (alive) setNews(d) }).catch((e) => { if (alive) setNewsError(e.message) })
+    return () => { alive = false }
+  }, [tab, playerId, news, newsError])
+
+  useEffect(() => {
     const k = (e) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [onClose])
 
-  const groups = BY_POS[info.position] ?? BY_POS.WR
+  const pos = prof?.position ?? info.position
+  const teamAbbr = prof?.nfl_team ?? info.team
+  const groups = BY_POS[pos] ?? BY_POS.WR
   const flat = groups.flatMap((g) => g.cols.map(([k]) => k))
 
   const { rows, totals, played, avg } = useMemo(() => {
@@ -82,17 +204,28 @@ function PlayerStatsModal({ playerId, name, position, team, onClose }) {
     return { rows: out, totals: { ...tot, points: pts }, played: scored.length, avg: scored.length ? pts / scored.length : 0 }
   }, [log, flat.join()])
 
+  const last = useMemo(() => lastGameSummary(rows, pos), [rows, pos])
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 sm:items-center sm:p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div role="dialog" aria-modal="true" aria-label={`${name} stats`} className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl border border-line bg-paper shadow-xl sm:rounded-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-line p-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <TeamLogo abbr={info.team} size={28} />
+              <TeamLogo abbr={teamAbbr} size={28} />
               <h2 className="truncate font-display text-2xl tracking-wide text-ink">{name}</h2>
-              {info.position && <Badge tone={POS_TONE[info.position]}>{info.position}</Badge>}
-              {info.team && <span className="text-sm text-muted">{info.team}</span>}
+              {pos && <Badge tone={POS_TONE[pos]}>{pos}</Badge>}
+              {teamAbbr && <span className="text-sm text-muted">{teamAbbr}</span>}
             </div>
+            {prof && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                {prof.owner_team_id
+                  ? <Badge tone="neutral">On {prof.owner_team_name}{prof.owner_name ? ` · GM ${prof.owner_name}` : ''}</Badge>
+                  : <Badge tone="alive">Free agent · {prof.locked ? 'locked until Tuesday' : 'available'}</Badge>}
+                {prof.bye_week ? <Badge tone="neutral">Bye: Week {prof.bye_week}</Badge> : null}
+                <StatusPills status={prof.injury_status} note={prof.injury_note} />
+              </div>
+            )}
             <div className="mt-2 flex flex-wrap gap-2 text-xs">
               <Badge tone="brand">{fmtPts(totals.points)} pts this season</Badge>
               <Badge tone="neutral">{fmtPts(avg)} per game</Badge>
@@ -102,9 +235,18 @@ function PlayerStatsModal({ playerId, name, position, team, onClose }) {
           <button type="button" aria-label="Close" onClick={onClose} className="rounded p-1 text-muted hover:bg-mist"><X size={20} /></button>
         </div>
 
+        <div role="tablist" className="flex gap-1 border-b border-line px-4">
+          {[['stats', 'Stats'], ['info', 'News & info']].map(([id, label]) => (
+            <button key={id} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)}
+              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors ${tab === id ? 'border-brand text-brand-dark' : 'border-transparent text-muted hover:text-ink'}`}>{label}</button>
+          ))}
+        </div>
+
         <div className="overflow-auto p-4">
           {error && <p className="mb-2 text-sm text-out">{error}</p>}
-          {log === null ? <Spinner /> : rows.length === 0 ? (
+          {tab === 'info' ? (
+            <InfoTab playerId={playerId} prof={prof} last={last} info={news} infoError={newsError} />
+          ) : log === null ? <Spinner /> : rows.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted">No games found. Load the NFL schedule under Commissioner tools → NFL data.</p>
           ) : (
             <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
@@ -154,9 +296,11 @@ function PlayerStatsModal({ playerId, name, position, team, onClose }) {
               </tbody>
             </table>
           )}
-          <p className="mt-3 text-xs text-muted">
-            Fantasy points use your league&apos;s scoring. *Proj is the average of this player&apos;s earlier games this season, not an outside projection.
-          </p>
+          {tab === 'stats' && (
+            <p className="mt-3 text-xs text-muted">
+              Fantasy points use your league&apos;s scoring. *Proj is the average of this player&apos;s earlier games this season, not an outside projection.
+            </p>
+          )}
         </div>
       </div>
     </div>
