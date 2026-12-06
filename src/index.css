@@ -31,3 +31,61 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------------------------------------
+   Page frame (both themes): the theme picker footer always sits at the very bottom of the window
+   --------------------------------------------------------------------------------------------- */
+#root { display: flex; flex-direction: column; min-height: 100vh; }
+#root > * { width: 100%; }
+.ff-footer { margin-top: auto; border-top: 1px solid var(--color-line); background: var(--color-mist); padding: 1.25rem 1rem; color: var(--color-muted); }
+
+/* ---------------------------------------------------------------------------------------------
+   Theme: "Full width" (data-theme="wide")
+   Edge-to-edge sections like a regular responsive website: navy header and nav bar, full-bleed section bands that
+   alternate white and light gray, square corners, content centered at --content on big screens and padded 1rem on phones.
+   These rules sit outside Tailwind's layers on purpose, so they win over the utility classes the components use.
+   --------------------------------------------------------------------------------------------- */
+html[data-theme='wide'] {
+  --radius-xs: 0; --radius-sm: 0; --radius-md: 0; --radius-lg: 0; --radius-xl: 0; --radius-2xl: 0; --radius-3xl: 0;
+  --content: 72rem;
+  --gutter: max(1rem, calc((100% - var(--content)) / 2)); /* side padding that keeps content centered while the background stays full width */
+}
+html[data-theme='wide'] body { background: var(--color-paper); }
+html[data-theme='wide'] .app-shell { max-width: none; margin: 0; padding: 0; }
+
+/* top bar + main navigation */
+html[data-theme='wide'] .app-top { background: var(--color-ink); color: #fff; }
+html[data-theme='wide'] .app-header { margin: 0; padding: 1rem var(--gutter); }
+html[data-theme='wide'] .app-top .text-muted { color: #b8c6e3; }
+html[data-theme='wide'] .app-top h1 { color: #fff; }
+html[data-theme='wide'] .app-header button[class*='border-transparent'] { color: #fff; }
+html[data-theme='wide'] .app-header button[class*='border-transparent']:hover { background: rgba(255, 255, 255, 0.12); }
+html[data-theme='wide'] .main-tabs { margin: 0; padding: 0 var(--gutter); gap: 0; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+html[data-theme='wide'] .main-tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: #b8c6e3; padding: 0.85rem 1rem; }
+html[data-theme='wide'] .main-tabs button:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+html[data-theme='wide'] .main-tabs button[aria-selected='true'] { border-bottom-color: #7aa2ff; background: transparent; color: #fff; }
+
+/* sections */
+html[data-theme='wide'] .ff-card { margin: 0; padding: 2rem var(--gutter) 2.25rem; border-width: 1px 0 0; border-radius: 0; background: var(--color-paper); }
+html[data-theme='wide'] .ff-stack > .ff-card:nth-child(even) { background: var(--color-mist); }
+html[data-theme='wide'] .ff-card-head { margin-bottom: 1.25rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--color-line); }
+html[data-theme='wide'] .ff-card-title { font-size: 1.5rem; text-transform: uppercase; letter-spacing: 0.04em; }
+html[data-theme='wide'] .ff-card-title::after { content: ''; display: block; width: 2.5rem; height: 3px; margin-top: 0.35rem; background: var(--color-brand); }
+html[data-theme='wide'] .ff-card .ff-card { padding: 1.25rem 0 0 !important; border: 0 !important; background: transparent !important; }
+html[data-theme='wide'] .ff-card .ff-card-head { margin-bottom: 0.75rem; }
+html[data-theme='wide'] .ff-card .ff-card .ff-card-title { font-size: 1.15rem; }
+
+/* the stacks that hold the sections (the page's own stack, and one level inside it): no gaps, sections touch;
+   anything else in them (alerts, tab strips) keeps the page margins */
+html[data-theme='wide'] :is(.app-shell > .ff-stack, .app-shell > .ff-stack > .ff-stack) { margin: 0; }
+html[data-theme='wide'] :is(.app-shell > .ff-stack, .app-shell > .ff-stack > .ff-stack) > * { margin: 0; }
+html[data-theme='wide'] :is(.app-shell > .ff-stack, .app-shell > .ff-stack > .ff-stack) > :not(.ff-card):not(.ff-stack) { margin: 1rem var(--gutter) 0; width: auto; }
+html[data-theme='wide'] .app-shell > .ff-stack > :not(.ff-card):not(.ff-stack):last-child { margin-bottom: 1rem; }
+html[data-theme='wide'] .ff-card .ff-stack > * { margin-top: 1rem; }
+html[data-theme='wide'] .ff-card .ff-stack > :first-child { margin-top: 0; }
+
+/* alert banners run edge to edge */
+html[data-theme='wide'] .ff-bleed { margin: 0; padding-left: var(--gutter); padding-right: var(--gutter); border-width: 1px 0; }
+
+/* footer */
+html[data-theme='wide'] .ff-footer { border-top: 0; background: var(--color-ink); color: #b8c6e3; padding: 1.5rem var(--gutter); }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Notice, Tabs } from '../ui'
+import { Notice, Stack, Tabs } from '../ui'
 import LeagueSettings from './LeagueSettings'
 import ScoringEditor from './ScoringEditor'
 import RosterRules from './RosterRules'
@@ -32,12 +32,12 @@ export default function CommissionerTools() {
   const [section, setSection] = useState('settings')
   const { Component } = SECTIONS.find((s) => s.id === section)
   return (
-    <div className="space-y-4">
+    <Stack>
       <Notice tone="info">
         Commissioner changes are recorded in the Activity log, which every member of the league can see.
       </Notice>
       <Tabs tabs={SECTIONS} value={section} onChange={setSection} />
       <Component key={section} />
-    </div>
+    </Stack>
   )
 }

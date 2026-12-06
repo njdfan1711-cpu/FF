@@ -91,8 +91,9 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
 
   return (
     <LeagueContext.Provider value={ctx}>
-      <div className="mx-auto max-w-3xl p-4 sm:p-6">
-        <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="app-shell mx-auto max-w-3xl p-4 sm:p-6">
+        <div className="app-top">
+        <header className="app-header mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <Avatar url={myTeam?.owner?.avatar_url} name={myTeam?.owner?.display_name ?? ''} size={44} />
             <div className="min-w-0">
@@ -121,7 +122,8 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
           </div>
         </header>
 
-        <Tabs tabs={tabs} value={current} onChange={setTab} className="mb-4" />
+        <Tabs tabs={tabs} value={current} onChange={setTab} className="main-tabs mb-4" />
+        </div>
 
         {current !== 'trades' && <TradeBanner alerts={alerts} onReview={() => setTab('trades')} />}
         <TradePopup alerts={alerts} userId={userId} onReview={() => setTab('trades')} />

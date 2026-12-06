@@ -20,7 +20,7 @@ export function alertText(a) {
 export function TradeBanner({ alerts, onReview }) {
   if (!alerts.length) return null
   return (
-    <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold/40 bg-gold-soft px-3 py-2.5 text-sm text-gold">
+    <div role="status" className="ff-bleed mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold/40 bg-gold-soft px-3 py-2.5 text-sm text-gold">
       <div className="flex min-w-0 items-start gap-2">
         <ArrowLeftRight size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
         <div className="min-w-0">

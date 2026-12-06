@@ -4,8 +4,18 @@ import AuthScreen from './screens/AuthScreen'
 import LeagueGate from './screens/LeagueGate'
 import LeagueApp from './screens/LeagueApp'
 import { Button, Notice, Spinner } from './ui'
+import { ThemeFooter, ThemeProvider } from './lib/theme'
 
 export default function App() {
+  return (
+    <ThemeProvider>
+      <AppScreens />
+      <ThemeFooter />
+    </ThemeProvider>
+  )
+}
+
+function AppScreens() {
   const [session, setSession] = useState(undefined) // undefined = still checking
 
   useEffect(() => {

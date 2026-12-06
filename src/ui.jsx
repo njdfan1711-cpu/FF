@@ -31,11 +31,11 @@ export function useAction() {
 // ---------------------------------------------------------------- layout
 export function Card({ title, subtitle, action, children, className = '' }) {
   return (
-    <section className={`rounded-xl border border-line bg-paper p-4 sm:p-5 ${className}`}>
+    <section className={`ff-card rounded-xl border border-line bg-paper p-4 sm:p-5 ${className}`}>
       {(title || action) && (
-        <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="ff-card-head mb-3 flex items-start justify-between gap-3">
           <div>
-            {title && <h2 className="font-display text-lg font-medium tracking-wide text-ink">{title}</h2>}
+            {title && <h2 className="ff-card-title font-display text-lg font-medium tracking-wide text-ink">{title}</h2>}
             {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
           </div>
           {action}
@@ -72,7 +72,7 @@ export function SectionHeading({ children }) {
 }
 
 export function Stack({ children, className = '' }) {
-  return <div className={`space-y-4 ${className}`}>{children}</div>
+  return <div className={`ff-stack space-y-4 ${className}`}>{children}</div>
 }
 
 export function Empty({ children }) {
