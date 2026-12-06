@@ -5,7 +5,8 @@ import { Avatar, Badge, Card, Empty, Notice, Select, Spinner, Stack, useLeague }
 import { useSeasons } from '../lib/seasons'
 import PlayerLink from '../components/PlayerLink'
 import StatusPills from '../components/StatusPills'
-import { SLOT_ORDER, expandSlots, fmtPts, isStarter, kickoffCompact, shortName } from '../lib/lineup'
+import ScoreBreakdown from '../components/ScoreBreakdown'
+import { SLOT_ORDER, expandSlots, fmtPts, isStarter, kickoffCompact, rowShade, shortName } from '../lib/lineup'
 
 const BRACKET = { championship: 'Championship bracket', consolation: 'Consolation bracket' }
 
@@ -21,12 +22,12 @@ const gameText = (p) => {
 }
 const ptsText = (p) => (p.game_status === 'in' || p.game_status === 'post' || Number(p.points) !== 0 ? fmtPts(p.points) : '—')
 
-const sideTone = (p, bench) =>
-  !p ? '' : p.injury_status ? 'bg-out-soft/70' : p.on_bye ? 'bg-gold-soft/70' : bench ? 'bg-mist/60' : 'bg-paper'
+// red = bye, yellow = injury designation, none = IR, gray = bench (see rowShade)
+const EDGES = { left: { out: 'border-l-4 border-l-out', gold: 'border-l-4 border-l-gold' }, right: { out: 'border-r-4 border-r-out', gold: 'border-r-4 border-r-gold' } }
 
 /** One side of a Yahoo-style row: player on the outside, points next to the slot column. Every line is clipped so nothing can push the columns out of line. */
-function Side({ p, right, bench }) {
-  if (!p) return <div className={`flex min-w-0 items-center px-2 py-2 text-xs text-muted/70 ${right ? 'justify-end' : ''}`}>Empty</div>
+function Side({ p, right, bench, onPoints }) {
+  if (!p) return <div className={`flex min-w-0 items-center px-2 py-2 text-xs text-muted/70 ${bench ? 'bg-slate-200/60' : ''} ${right ? 'justify-end' : ''}`}>Empty</div>
   const info = (
     <div className={`min-w-0 flex-1 ${right ? 'text-right' : ''}`}>
       <div className={`flex min-w-0 items-center gap-1 ${right ? 'justify-end' : ''}`}>
@@ -42,20 +43,27 @@ function Side({ p, right, bench }) {
       <div className="truncate text-[11px] text-muted sm:text-xs">{gameText(p)}</div>
     </div>
   )
-  const pts = <span className={`w-9 shrink-0 text-[13px] font-semibold tabular-nums text-ink sm:w-14 sm:text-sm ${right ? 'text-left' : 'text-right'}`}>{ptsText(p)}</span>
+  const shown = ptsText(p)
+  const ptsCls = `w-9 shrink-0 text-[13px] font-semibold tabular-nums text-ink sm:w-14 sm:text-sm ${right ? 'text-left' : 'text-right'}`
+  // tap the points for the scoring log
+  const pts = shown === '—'
+    ? <span className={ptsCls}>{shown}</span>
+    : <button type="button" onClick={() => onPoints(p)} title="See the scoring breakdown" aria-label={`${p.full_name}: ${shown} points, see breakdown`}
+        className={`${ptsCls} underline decoration-dotted decoration-muted/60 underline-offset-4 hover:text-brand-dark`}>{shown}</button>
+  const shade = rowShade(p, bench)
   return (
-    <div className={`flex min-w-0 items-center gap-1 px-1.5 py-1.5 sm:gap-2 sm:px-3 sm:py-2 ${sideTone(p, bench)} ${p.injury_status ? (right ? 'border-r-4 border-r-out' : 'border-l-4 border-l-out') : p.on_bye ? (right ? 'border-r-4 border-r-gold' : 'border-l-4 border-l-gold') : ''}`}>
+    <div className={`flex min-w-0 items-center gap-1 px-1.5 py-1.5 sm:gap-2 sm:px-3 sm:py-2 ${shade.bg} ${shade.edge ? EDGES[right ? 'right' : 'left'][shade.edge] : ''}`}>
       {right ? <>{pts}{info}</> : <>{info}{pts}</>}
     </div>
   )
 }
 
-function Row({ slot, home, away, bench }) {
+function Row({ slot, home, away, bench, onPoints }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_2.25rem_minmax(0,1fr)] border-b border-rule last:border-b-0 sm:grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)]">
-      <Side p={home} bench={bench} />
-      <div className={`flex items-center justify-center border-x border-rule font-display text-sm ${bench ? 'bg-mist text-muted' : 'bg-brand-soft text-brand-dark'}`}>{slot}</div>
-      <Side p={away} right bench={bench} />
+      <Side p={home} bench={bench} onPoints={onPoints} />
+      <div className={`flex items-center justify-center border-x border-rule font-display text-sm ${bench ? 'bg-slate-200 text-slate-600' : 'bg-brand-soft text-brand-dark'}`}>{slot}</div>
+      <Side p={away} right bench={bench} onPoints={onPoints} />
     </div>
   )
 }
@@ -87,6 +95,7 @@ export default function MatchupTab() {
   const [view, setView] = useState('detail') // 'detail' = one matchup, 'all' = every matchup this week
   const [views, setViews] = useState(null)
   const [error, setError] = useState('')
+  const [breakdown, setBreakdown] = useState(null) // the player whose scoring log is open
 
   useEffect(() => {
     supabase.rpc('current_nfl_week', { p_season: league.current_season }).then(({ data }) => {
@@ -277,12 +286,12 @@ export default function MatchupTab() {
                   <div />
                   <div className="truncate px-3 py-1.5 text-right">{nameOf(game.away_team_id)}</div>
                 </div>
-                {starters.map((r, i) => <Row key={i} slot={r.slot} home={r.home} away={r.away} />)}
+                {starters.map((r, i) => <Row key={i} slot={r.slot} home={r.home} away={r.away} onPoints={setBreakdown} />)}
                 {bench.length > 0 && (
                   <>
-                    <div className="border-y border-rule bg-mist px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Bench</div>
+                    <div className="border-y border-rule bg-slate-200 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">Bench</div>
                     {bench.map((r, i) => (
-                      <Row key={i} slot={r.home?.slot === 'IR' || r.away?.slot === 'IR' ? 'IR' : 'BN'} home={r.home} away={r.away} bench />
+                      <Row key={i} slot={r.home?.slot === 'IR' || r.away?.slot === 'IR' ? 'IR' : 'BN'} home={r.home} away={r.away} bench onPoints={setBreakdown} />
                     ))}
                   </>
                 )}
@@ -291,6 +300,7 @@ export default function MatchupTab() {
           </>
         )}
       </Card>
+      {breakdown && <ScoreBreakdown player={breakdown} week={week} season={season} onClose={() => setBreakdown(null)} />}
     </Stack>
   )
 }

@@ -4,7 +4,7 @@ import { supabase, unwrap } from '../lib/supabase'
 import { ActionStatus, Badge, Button, Card, Empty, Notice, Select, Spinner, Stack, useAction, useLeague } from '../ui'
 import PlayerLink from '../components/PlayerLink'
 import StatusPills from '../components/StatusPills'
-import { SLOT_LABEL, STARTER_SLOTS, eligibleSlots, fmtPts, isStarter, kickoffCompact, slotRank } from '../lib/lineup'
+import { SLOT_LABEL, STARTER_SLOTS, eligibleSlots, fmtPts, isStarter, kickoffCompact, rowShade, slotRank } from '../lib/lineup'
 
 export default function TeamTab() {
   const { league, myTeam } = useLeague()
@@ -89,13 +89,12 @@ export default function TeamTab() {
     if (r.game_status === 'in') return `Live ${r.opp}`
     return `${r.kickoff_time ? `${kickoffCompact(r.kickoff_time)} ` : ''}${r.opp}`
   }
-  // row shading: red when a status pill applies (like Yahoo), amber on a bye, light gray on the bench
-  const rowTone = (r, sectionKey) =>
-    r.injury_status ? 'border-r-4 border-r-out bg-out-soft/70'
-      : r.on_bye ? 'border-r-4 border-r-gold bg-gold-soft/70'
-      : sectionKey === 'BN' ? 'bg-mist/60' : 'bg-paper'
-  const HEAD = { starters: 'bg-brand-soft text-brand-dark', BN: 'bg-mist text-muted', IR: 'bg-out-soft text-out' }
-  const circle = (slot) => (slot === 'BN' ? 'bg-line text-ink' : slot === 'IR' ? 'bg-out text-white' : 'bg-brand text-white')
+  // row shading (see rowShade): red = bye, yellow = injury designation, none = IR, gray = bench
+  const EDGE = { out: 'border-r-4 border-r-out', gold: 'border-r-4 border-r-gold' }
+  const rowTone = (r, sectionKey) => { const sh = rowShade(r, sectionKey === 'BN'); return `${sh.bg} ${sh.edge ? EDGE[sh.edge] : ''}` }
+  const HEAD = { starters: 'bg-brand-soft text-brand-dark', BN: 'bg-slate-200 text-slate-600', IR: 'bg-out-soft text-out' }
+  // the slot cell: light-blue rectangle with dark-blue text (same as the Matchup tab); gray on the bench
+  const slotCell = (slot) => (slot === 'BN' ? 'bg-slate-200 text-slate-600' : slot === 'IR' ? 'bg-out-soft text-out' : 'bg-brand-soft text-brand-dark')
   const showPts = (r) => r.game_status === 'in' || r.game_status === 'post' || Number(r.points) !== 0
 
   const weeks = Array.from({ length: 17 }, (_, i) => i + 1)
@@ -131,19 +130,22 @@ export default function TeamTab() {
                     const slot = assign[r.player_id]
                     const frozen = !editable || r.locked
                     return (
-                      <li key={r.player_id} className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 px-2.5 py-2 sm:gap-x-3 sm:px-4 ${rowTone(r, sec.key)}`}>
-                        {/* the round slot badge is the slot picker */}
-                        <select
-                          aria-label={`Slot for ${r.full_name}`}
-                          title={frozen ? (r.locked ? 'Locked: his game has started' : 'This week is over') : 'Tap to move this player'}
-                          value={slot}
-                          disabled={frozen}
-                          onChange={(e) => setAssign((a) => ({ ...a, [r.player_id]: e.target.value }))}
-                          className={`h-9 w-12 shrink-0 appearance-none rounded-full border-0 px-0 text-center font-display text-[13px] [text-align-last:center] sm:w-14 sm:text-sm ${circle(slot)} ${frozen ? 'opacity-70' : 'cursor-pointer'}`}
-                        >
-                          {eligibleSlots(r.position, irOn).map((s2) => <option key={s2} value={s2}>{s2}</option>)}
-                        </select>
-                        <div className="min-w-0">
+                      <li key={r.player_id} className={`grid grid-cols-[3rem_minmax(0,1fr)_auto] items-stretch sm:grid-cols-[3.5rem_minmax(0,1fr)_auto] ${rowTone(r, sec.key)}`}>
+                        {/* the slot cell is the slot picker: the visible label sits under an invisible, full-size select */}
+                        <div className={`relative flex items-center justify-center border-r border-rule font-display text-[13px] sm:text-sm ${slotCell(slot)} ${frozen ? 'opacity-70' : ''}`}>
+                          <span aria-hidden="true">{slot}</span>
+                          <select
+                            aria-label={`Slot for ${r.full_name}`}
+                            title={frozen ? (r.locked ? 'Locked: his game has started' : 'This week is over') : 'Tap to move this player'}
+                            value={slot}
+                            disabled={frozen}
+                            onChange={(e) => setAssign((a) => ({ ...a, [r.player_id]: e.target.value }))}
+                            className={`absolute inset-0 h-full w-full appearance-none opacity-0 ${frozen ? '' : 'cursor-pointer'}`}
+                          >
+                            {eligibleSlots(r.position, irOn).map((s2) => <option key={s2} value={s2}>{s2}</option>)}
+                          </select>
+                        </div>
+                        <div className="min-w-0 self-center py-2 pl-2.5 pr-1 sm:pl-3">
                           <div className="flex min-w-0 items-center gap-1.5">
                             <span className="min-w-0 text-sm font-semibold text-ink">
                               <PlayerLink id={r.player_id} name={r.full_name} position={r.position} team={r.nfl_team} className="block max-w-full truncate" />
@@ -155,7 +157,7 @@ export default function TeamTab() {
                             {r.nfl_team ?? 'FA'} – {r.position} · {gameText(r)}
                           </div>
                         </div>
-                        <div className="flex min-w-12 flex-col items-end">
+                        <div className="flex min-w-12 flex-col items-end self-center px-2.5 py-2 sm:px-4">
                           <span className="text-sm font-semibold tabular-nums text-ink">{showPts(r) ? fmtPts(r.points) : '—'}</span>
                           {week === curWeek && r.entry_id && !r.locked && (
                             <button type="button" disabled={act.busy} onClick={() => drop(r)} className="text-xs font-medium text-brand hover:underline disabled:opacity-50">Drop</button>

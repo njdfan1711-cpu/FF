@@ -25,6 +25,7 @@ database/15_player_stats_and_open_claims.sql     player game logs, All/Available
 database/16_ir_toggle_missed_xp_injuries_past_lineups.sql   IR on/off switch, missed extra points, injury and bye flags, Players search, past-lineup edits
 database/17_trade_expiry_and_alerts.sql   trades expire after 2 days, alerts for trades waiting on a GM
 database/18_counter_offers_and_player_profile.sql   trade counter-offers, player bye week and owner header, player news cache
+database/19_two_point_conversions.sql   two-point conversion scoring item
 database/02_cron_and_realtime.sql                the 30-second stats schedule and draft pick clock (run LAST)
 ```
 
@@ -34,8 +35,8 @@ database/02_cron_and_realtime.sql                the 30-second stats schedule an
 Then Project Settings → API and keep this tab open. You need three values: **Project URL**, **anon public key**, and the **service_role secret key**.
 
 **2. Create the tables.** Supabase → SQL Editor → New query. Paste all of `database/01_schema.sql`, Run.
-New query again, paste `database/03_rules_and_commissioner.sql`, Run. Then the same for `database/04_scoring_schedule_draft.sql`, then 05 through 13 and 15 through 18 in number order. Run `14` last (it needs the same pg_cron extension as `02`).
-Run `database/00_grants.sql` first (it lets the website read the tables; its last query should return no rows), then the rest in this order: 01, 03, 04, 05 to 13, then 15 to 18, in order. **Don't run `02` yet**: it comes after the website is deployed (step 7). Each should say "Success". If not, send me the error.
+New query again, paste `database/03_rules_and_commissioner.sql`, Run. Then the same for `database/04_scoring_schedule_draft.sql`, then 05 through 13 and 15 through 19 in number order. Run `14` last (it needs the same pg_cron extension as `02`).
+Run `database/00_grants.sql` first (it lets the website read the tables; its last query should return no rows), then the rest in this order: 01, 03, 04, 05 to 13, then 15 to 19, in order. **Don't run `02` yet**: it comes after the website is deployed (step 7). Each should say "Success". If not, send me the error.
 
 **3. Put the code on GitHub.** Create a new private repository. Unzip this package, then on the repo page choose
 Add file → Upload files and drag in everything inside the folder (including the `api`, `server`, `src` and `database` folders),

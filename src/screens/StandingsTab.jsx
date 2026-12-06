@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
 import { Avatar, Badge, Button, Card, Empty, Select, Spinner, Stack, useLeague } from '../ui'
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useSeasons } from '../lib/seasons'
 
 const fmt = (v) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -16,6 +17,7 @@ export default function StandingsTab() {
   const [results, setResults] = useState([])
   const [week, setWeek] = useState(null)
   const [error, setError] = useState('')
+  const [sort, setSort] = useState({ key: 'rank', dir: 'asc' }) // tap a column header to sort by it, tap again to flip
   const timer = useRef(null)
 
   const load = useCallback(async () => {
@@ -60,7 +62,7 @@ export default function StandingsTab() {
   if (standings === null) return <Spinner />
 
   const byTeam = new Map(standings.map((s) => [s.team_id, s]))
-  const rows = teams.map((t) => {
+  const ranked = teams.map((t) => {
     const s = byTeam.get(t.id)
     return {
       id: t.id, name: t.name, owner: t.owner?.display_name, avatar: t.owner?.avatar_url,
@@ -69,6 +71,40 @@ export default function StandingsTab() {
       pf: Number(s?.points_for ?? 0), pa: Number(s?.points_against ?? 0),
     }
   }).sort((a, b) => b.wins - a.wins || b.ties - a.ties || a.losses - b.losses || b.pf - a.pf || a.name.localeCompare(b.name))
+    .map((r, i) => ({ ...r, rank: i + 1 })) // the real standings rank stays on the row, whatever the sort
+
+  // sorting: the standings order is the tie-breaker, so equal values never jump around
+  const pct = (r) => (r.wins + r.losses + r.ties === 0 ? 0 : (r.wins + r.ties / 2) / (r.wins + r.losses + r.ties))
+  const SORTS = {
+    rank: (r) => r.rank,
+    name: (r) => r.name.toLowerCase(),
+    record: (r) => pct(r),
+    pf: (r) => r.pf,
+    pa: (r) => r.pa,
+    budget: (r) => r.budget,
+    moves: (r) => r.moves,
+  }
+  const rows = [...ranked].sort((a, b) => {
+    const va = SORTS[sort.key](a), vb = SORTS[sort.key](b)
+    const c = typeof va === 'string' ? va.localeCompare(vb) : va - vb
+    return (sort.dir === 'asc' ? c : -c) || a.rank - b.rank
+  })
+  // first tap: names and rank A to Z / 1 to 12, numbers biggest first; tapping the same header again flips it
+  const tap = (key) => setSort((cur) => (cur.key === key
+    ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' }
+    : { key, dir: key === 'rank' || key === 'name' ? 'asc' : 'desc' }))
+  const Th = ({ k, children, right, last }) => {
+    const on = sort.key === k
+    return (
+      <th aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={`${last ? '' : 'pr-3'} py-0 font-medium ${k === 'rank' ? 'pr-2' : ''}`}>
+        <button type="button" onClick={() => tap(k)} title="Tap to sort"
+          className={`inline-flex w-full items-center gap-1 py-2 hover:text-ink ${right ? 'justify-end' : ''} ${on ? 'text-brand-dark' : ''}`}>
+          {children}
+          {on && (sort.dir === 'asc' ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />)}
+        </button>
+      </th>
+    )
+  }
 
   const weeks = [...new Set(results.map((m) => m.week))].sort((a, b) => a - b)
   const thisWeek = results.filter((m) => m.week === week)
@@ -90,22 +126,22 @@ export default function StandingsTab() {
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line text-muted">
-                <th className="py-2 pr-2 font-medium">#</th>
-                <th className="py-2 pr-3 font-medium">Team</th>
-                <th className="py-2 pr-3 font-medium">Record</th>
-                <th className="py-2 pr-3 text-right font-medium">Points for</th>
-                <th className="py-2 pr-3 text-right font-medium">Points against</th>
-                {league.waiver_blind_bid && <th className="py-2 pr-3 text-right font-medium">Budget</th>}
-                <th className="py-2 text-right font-medium">Moves</th>
+                <Th k="rank">#</Th>
+                <Th k="name">Team</Th>
+                <Th k="record">Record</Th>
+                <Th k="pf" right><span className="sm:hidden">PF</span><span className="hidden sm:inline">Points for</span></Th>
+                <Th k="pa" right><span className="sm:hidden">PA</span><span className="hidden sm:inline">Points against</span></Th>
+                {league.waiver_blind_bid && <Th k="budget" right>Budget</Th>}
+                <Th k="moves" right last>Moves</Th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {rows.map((r) => (
                 <tr key={r.id} className={`border-b border-line/60 last:border-0 ${r.id === myTeam?.id ? 'bg-brand-soft/60' : ''}`}>
-                  <td className="py-2.5 pr-2 font-display text-brand-dark">{i + 1}</td>
+                  <td className="py-2.5 pr-2 font-display text-brand-dark">{r.rank}</td>
                   <td className="py-2.5 pr-3">
                     <div className="flex items-center gap-2">
-                      <Avatar url={r.avatar} name={r.owner ?? ''} size={28} />
+                      <span className="hidden sm:block"><Avatar url={r.avatar} name={r.owner ?? ''} size={28} /></span>
                       <div>
                         <div className="font-medium">{r.name}</div>
                         <div className="text-xs text-muted">{r.owner}</div>

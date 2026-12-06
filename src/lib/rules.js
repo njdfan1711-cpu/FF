@@ -11,7 +11,7 @@ export const DEFAULT_SCORING = {
   rush_att: 0, rush_yd: 0.1, rush_td: 6,
   rec: 1, rec_yd: 0.1, rec_td: 6,
   fum_lost: -2,
-  fg: 3, fg_yd: 0, fg_bonus_40: 0, fg_bonus_50: 0, fg_miss: -1, xp: 1, xp_miss: 0,
+  fg: 3, fg_yd: 0, fg_bonus_40: 0, fg_bonus_50: 0, fg_miss: -1, xp: 1, xp_miss: 0, two_pt: 0,
   bonus_pass_300: 0, bonus_rush_100: 0, bonus_rec_100: 0,
   def_sack: 1, def_int: 2, def_fum_rec: 2, def_safety: 2, def_td: 6, st_td: 6, def_blocked_kick: 2,
   def_pa_tiers: DEFAULT_PA_TIERS,
@@ -37,6 +37,9 @@ export const SCORING_GROUPS = [
     { key: 'rec', label: 'Reception' },
     { key: 'rec_yd', label: 'Receiving yard', perYard: true },
     { key: 'rec_td', label: 'Receiving touchdown' },
+  ] },
+  { title: 'Two-point conversions', fields: [
+    { key: 'two_pt', label: 'Two-point conversion made (rushing or receiving)' },
   ] },
   { title: 'Kicking', fields: [
     { key: 'fg', label: 'Field goal made (flat)' },
@@ -77,6 +80,8 @@ export const SAMPLE_GAMES = [
     s: { fg_made: 1, fg_att: 1, fg_yds: 47 } },
   { name: 'K: 3 of 4 FG (47, 32, 52 yds), 2 XP',
     s: { fg_made: 3, fg_att: 4, fg_yds: 131, fg_40_49: 1, fg_50_plus: 1, xp_made: 2 } },
+  { name: 'RB: 1 two-point conversion',
+    s: { two_pt: 1 } },
   { name: 'K: 2 of 3 extra points',
     s: { xp_made: 2, xp_att: 3 } },
   { name: 'D/ST: 3 sacks, 1 INT, 1 fumble rec, 13 pts and 301 yds allowed',
@@ -101,7 +106,7 @@ export function calcPoints(s, sc) {
     x('pass_yds') * g('pass_yd') + x('pass_td') * g('pass_td') + x('pass_int') * g('pass_int') + x('pass_sacked') * g('pass_sack') +
     x('rush_att') * g('rush_att') + x('rush_yds') * g('rush_yd') + x('rush_td') * g('rush_td') +
     x('rec') * g('rec') + x('rec_yds') * g('rec_yd') + x('rec_td') * g('rec_td') +
-    x('fum_lost') * g('fum_lost') +
+    x('fum_lost') * g('fum_lost') + x('two_pt') * g('two_pt') +
     x('fg_made') * g('fg') + x('fg_yds') * g('fg_yd') +
     x('fg_40_49') * g('fg_bonus_40') + x('fg_50_plus') * g('fg_bonus_50') +
     (x('fg_att') - x('fg_made')) * g('fg_miss') + x('xp_made') * g('xp') + Math.max(x('xp_att') - x('xp_made'), 0) * g('xp_miss') +
@@ -118,6 +123,59 @@ export function calcPoints(s, sc) {
     p += tierPoints(s.def_yds_allowed, sc.def_ya_tiers ?? [])
   }
   return Math.round(p * 100) / 100
+}
+
+/**
+ * The scoring log for one game: one line per stat that earned or cost points, e.g.
+ * { label: 'Receiving yards', count: 70, rate: 0.1, pts: 7 }. Mirrors calcPoints (and the database function) exactly;
+ * lines with no stat or a rate of 0 are left out.
+ */
+export function scoreLines(s, sc) {
+  const g = (k) => (sc[k] === undefined || sc[k] === '' || sc[k] === null ? DEFAULT_SCORING[k] : Number(sc[k]))
+  const x = (k) => n(s[k])
+  const lines = []
+  const add = (label, count, rate, note) => {
+    if (!count || !rate) return
+    lines.push({ label, count, rate, pts: Math.round(count * rate * 100) / 100, note })
+  }
+  add('Passing yards', x('pass_yds'), g('pass_yd'))
+  add('Passing touchdowns', x('pass_td'), g('pass_td'))
+  add('Interceptions thrown', x('pass_int'), g('pass_int'))
+  add('Times sacked', x('pass_sacked'), g('pass_sack'))
+  add('Rushing attempts', x('rush_att'), g('rush_att'))
+  add('Rushing yards', x('rush_yds'), g('rush_yd'))
+  add('Rushing touchdowns', x('rush_td'), g('rush_td'))
+  add('Receptions', x('rec'), g('rec'))
+  add('Receiving yards', x('rec_yds'), g('rec_yd'))
+  add('Receiving touchdowns', x('rec_td'), g('rec_td'))
+  add('Two-point conversions', x('two_pt'), g('two_pt'))
+  add('Fumbles lost', x('fum_lost'), g('fum_lost'))
+  add('Field goals made', x('fg_made'), g('fg'))
+  add('Field goal yards', x('fg_yds'), g('fg_yd'))
+  add('Field goals 40 to 49 yards (bonus)', x('fg_40_49'), g('fg_bonus_40'))
+  add('Field goals 50+ yards (bonus)', x('fg_50_plus'), g('fg_bonus_50'))
+  add('Field goals missed', x('fg_att') - x('fg_made'), g('fg_miss'))
+  add('Extra points made', x('xp_made'), g('xp'))
+  add('Extra points missed', Math.max(x('xp_att') - x('xp_made'), 0), g('xp_miss'))
+  if (x('pass_yds') >= 300) add('300+ passing yards bonus', 1, g('bonus_pass_300'))
+  if (x('rush_yds') >= 100) add('100+ rushing yards bonus', 1, g('bonus_rush_100'))
+  if (x('rec_yds') >= 100) add('100+ receiving yards bonus', 1, g('bonus_rec_100'))
+  add('Sacks', x('def_sacks'), g('def_sack'))
+  add('Interceptions', x('def_int'), g('def_int'))
+  add('Fumble recoveries', x('def_fum_rec'), g('def_fum_rec'))
+  add('Safeties', x('def_safeties'), g('def_safety'))
+  add('Defensive touchdowns', x('def_tds'), g('def_td'))
+  add('Special teams touchdowns', x('st_tds'), g('st_td'))
+  add('Blocked kicks', x('def_blocked_kicks'), g('def_blocked_kick'))
+  if (s.def_pts_allowed !== undefined && s.def_pts_allowed !== null) {
+    const pts = tierPoints(s.def_pts_allowed, sc.def_pa_tiers ?? DEFAULT_PA_TIERS)
+    if (pts) lines.push({ label: `${s.def_pts_allowed} points allowed`, count: null, rate: null, pts })
+  }
+  if (s.def_yds_allowed !== undefined && s.def_yds_allowed !== null) {
+    const pts = tierPoints(s.def_yds_allowed, sc.def_ya_tiers ?? [])
+    if (pts) lines.push({ label: `${s.def_yds_allowed} yards allowed`, count: null, rate: null, pts })
+  }
+  return lines
 }
 
 export const ordinal = (k) => {

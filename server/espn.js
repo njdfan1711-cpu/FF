@@ -18,7 +18,7 @@ export const STAT_KEYS = [
   'rush_att', 'rush_yds', 'rush_td',
   'rec', 'rec_yds', 'rec_td',
   'fum_lost',
-  'fg_made', 'fg_att', 'xp_made', 'xp_att',
+  'fg_made', 'fg_att', 'xp_made', 'xp_att', 'two_pt',
   'fg_yds', 'fg_40_49', 'fg_50_plus',
   'def_sacks', 'def_int', 'def_fum_rec', 'def_safeties', 'def_tds', 'st_tds', 'def_blocked_kicks',
   'def_pts_allowed', 'def_yds_allowed',
@@ -261,7 +261,7 @@ const blank = (player_id) => ({
   rush_att: 0, rush_yds: 0, rush_td: 0,
   rec: 0, rec_yds: 0, rec_td: 0,
   fum_lost: 0,
-  fg_made: 0, fg_att: 0, xp_made: 0, xp_att: 0,
+  fg_made: 0, fg_att: 0, xp_made: 0, xp_att: 0, two_pt: 0,
   fg_yds: 0, fg_40_49: 0, fg_50_plus: 0,
   def_sacks: 0, def_int: 0, def_fum_rec: 0, def_safeties: 0, def_tds: 0, st_tds: 0, def_blocked_kicks: 0,
   def_pts_allowed: null, def_yds_allowed: null,
@@ -286,6 +286,7 @@ export function classifyPlay(p, delta) {
   return 'off'
 }
 
+const TWO_PT = /two[- ]?point|2[- ]?pt|2pt|two pt/i
 const FG_DIST = /(\d+)\s*(?:yd|yard)/i
 
 /**
@@ -299,7 +300,7 @@ export function parseBoxscore(json, knownKickers = {}, positionById = {}) {
   const teams = {}
   const teamOf = (abbr) => (teams[abbr] ??= {
     id: '', abbr, name: abbr, homeAway: null, ts: {},
-    sacks: 0, hasSackCol: false, intsThrown: 0, fumLost: 0, kickers: [], cats: new Set(), unknown: new Map(),
+    sacks: 0, hasSackCol: false, intsThrown: 0, fumLost: 0, kickers: [], cats: new Set(), unknown: new Map(), skill: new Map(),
   })
 
   for (const t of json?.boxscore?.teams ?? []) {
@@ -350,6 +351,11 @@ export function parseBoxscore(json, knownKickers = {}, positionById = {}) {
         }
         if (!players.has(id)) {
           players.set(id, { id, full_name: a.displayName ?? a.fullName ?? 'Unknown', position: pos, nfl_team: abbr })
+        }
+        if (['passing', 'rushing', 'receiving'].includes(cat.name)) {
+          const sk = T.skill.get(id) ?? { name: a.displayName ?? a.fullName ?? '', cats: new Set() }
+          sk.cats.add(cat.name)
+          T.skill.set(id, sk)
         }
         const s = stats.get(id) ?? blank(id)
         switch (cat.name) {
@@ -407,9 +413,30 @@ export function parseBoxscore(json, knownKickers = {}, positionById = {}) {
     let kind = classifyPlay(p, delta)
     const prev = events[events.length - 1]
     if (kind === 'pat' && prev && prev.abbr === abbr && (prev.kind === 'def_td' || prev.kind === 'st_td')) kind = 'pat_nonoff'
-    events.push({ abbr, kind, delta, dist: kind === 'fg' ? Number(FG_DIST.exec(`${p.text ?? ''} ${p.shortText ?? ''}`)?.[1]) || null : null })
+    const text = `${p.type?.text ?? ''} ${p.text ?? ''} ${p.shortText ?? ''}`
+    // a successful two-point conversion adds 2 points on its own, or 8 when it is folded into a touchdown play
+    const two = TWO_PT.test(text) && (delta === 2 || delta === 8)
+    events.push({ abbr, kind, delta, text, two, dist: kind === 'fg' ? Number(FG_DIST.exec(`${p.text ?? ''} ${p.shortText ?? ''}`)?.[1]) || null : null })
   }
   const lastScore = { home: prevH, away: prevA }
+
+  // ---- two-point conversions (rushing or receiving): the scoring play names the player
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const lastName = (n) => n.replace(/\s+(jr|sr|ii|iii|iv|v)\.?$/i, '').trim().split(/\s+/).pop()
+  for (const e of events) {
+    if (!e.two) continue
+    const T = teams[e.abbr]
+    if (!T) continue
+    const at = e.delta === 8 ? e.text.search(TWO_PT) : 0
+    const seg = e.text.slice(Math.max(at, 0))
+    const named = [...T.skill].filter(([, sk]) => sk.name && (
+      new RegExp(`\\b${esc(sk.name)}\\b`, 'i').test(seg) || new RegExp(`\\b${esc(lastName(sk.name))}\\b`, 'i').test(seg)))
+    const byPass = /\b(pass|reception|catch|caught|from)\b/i.test(seg)
+    let pool = named.filter(([, sk]) => sk.cats.has(byPass ? 'receiving' : 'rushing'))
+    if (pool.length === 0) pool = named.filter(([, sk]) => sk.cats.has('rushing') || sk.cats.has('receiving'))
+    if (pool.length === 1 && stats.get(pool[0][0])) stats.get(pool[0][0]).two_pt += 1
+    else warnings.push(`${e.abbr}: a two-point conversion could not be matched to one player (play: "${e.text.replace(/\s+/g, ' ').trim().slice(0, 140)}")`)
+  }
 
   for (const T of Object.values(teams)) {
     if (T.unknown.size) {
@@ -427,7 +454,7 @@ export function parseBoxscore(json, knownKickers = {}, positionById = {}) {
       // ESPN left the kicker out of the box score: build his line from the scoring plays (misses can't be known)
       const id = knownKickers[T.abbr]
       // an extra point shows up either as its own 1-point play or folded into a 7-point touchdown play
-      const pats = events.filter((e) => e.abbr === T.abbr && (e.kind === 'pat' || e.kind === 'pat_nonoff' ||
+      const pats = events.filter((e) => e.abbr === T.abbr && ((e.kind === 'pat' || e.kind === 'pat_nonoff') && !e.two ||
         (['off', 'def_td', 'st_td'].includes(e.kind) && e.delta === 7))).length
       s = blank(id)
       s.fg_made = fgs.length; s.fg_att = fgs.length
