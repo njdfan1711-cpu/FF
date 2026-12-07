@@ -8,7 +8,8 @@ import TeamLogo from './TeamLogo'
 import StatusPills from './StatusPills'
 
 const G = {
-  passing: { g: 'Passing', cols: [['pass_yds', 'Yds'], ['pass_td', 'TD'], ['pass_int', 'Int'], ['pass_sacked', 'Sack']] },
+  passing: { g: 'Passing', cols: [['pass_cmp', 'Cmp'], ['pass_att', 'Att'], ['pass_yds', 'Yds'], ['pass_td', 'TD'], ['pass_int', 'Int'], ['pass_sacked', 'Sack']] },
+  returns: { g: 'Returns', cols: [['kr_yds', 'KR yds'], ['pr_yds', 'PR yds']] },
   rushing: { g: 'Rushing', cols: [['rush_att', 'Att'], ['rush_yds', 'Yds'], ['rush_td', 'TD']] },
   receiving: { g: 'Receiving', cols: [['rec', 'Rec'], ['rec_yds', 'Yds'], ['rec_td', 'TD']] },
   fumbles: { g: 'Fumbles', cols: [['fum_lost', 'Lost']] },
@@ -189,7 +190,14 @@ function PlayerStatsModal({ playerId, name, position, team, onClose }) {
 
   const pos = prof?.position ?? info.position
   const teamAbbr = prof?.nfl_team ?? info.team
-  const groups = BY_POS[pos] ?? BY_POS.WR
+  // a receiver who throws a pass, or any player who returns kicks, gets those columns too
+  const groups = useMemo(() => {
+    const base = [...(BY_POS[pos] ?? BY_POS.WR)]
+    const any = (k) => (log ?? []).some((r) => Number(r.stats?.[k] ?? 0) > 0)
+    if (!base.includes(G.passing) && any('pass_att')) base.push(G.passing)
+    if (!['K', 'DEF'].includes(pos) && (any('kr_yds') || any('pr_yds'))) base.push(G.returns)
+    return base
+  }, [pos, log])
   const flat = groups.flatMap((g) => g.cols.map(([k]) => k))
 
   const { rows, totals, played, avg } = useMemo(() => {

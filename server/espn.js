@@ -18,7 +18,7 @@ export const STAT_KEYS = [
   'rush_att', 'rush_yds', 'rush_td',
   'rec', 'rec_yds', 'rec_td',
   'fum_lost',
-  'fg_made', 'fg_att', 'xp_made', 'xp_att', 'two_pt',
+  'fg_made', 'fg_att', 'xp_made', 'xp_att', 'two_pt', 'pass_cmp', 'pass_att', 'kr_yds', 'pr_yds',
   'fg_yds', 'fg_40_49', 'fg_50_plus',
   'def_sacks', 'def_int', 'def_fum_rec', 'def_safeties', 'def_tds', 'st_tds', 'def_blocked_kicks',
   'def_pts_allowed', 'def_yds_allowed',
@@ -69,7 +69,7 @@ export function boxscoreAthleteIds(json) {
   const ids = new Set()
   for (const block of json?.boxscore?.players ?? []) {
     for (const cat of block?.statistics ?? []) {
-      if (!['passing', 'rushing', 'receiving', 'kicking', 'fumbles'].includes(cat?.name)) continue
+      if (!['passing', 'rushing', 'receiving', 'kicking', 'fumbles', 'kickReturns', 'puntReturns'].includes(cat?.name)) continue
       for (const row of cat?.athletes ?? []) if (row?.athlete?.id) ids.add(String(row.athlete.id))
     }
   }
@@ -261,7 +261,7 @@ const blank = (player_id) => ({
   rush_att: 0, rush_yds: 0, rush_td: 0,
   rec: 0, rec_yds: 0, rec_td: 0,
   fum_lost: 0,
-  fg_made: 0, fg_att: 0, xp_made: 0, xp_att: 0, two_pt: 0,
+  fg_made: 0, fg_att: 0, xp_made: 0, xp_att: 0, two_pt: 0, pass_cmp: 0, pass_att: 0, kr_yds: 0, pr_yds: 0,
   fg_yds: 0, fg_40_49: 0, fg_50_plus: 0,
   def_sacks: 0, def_int: 0, def_fum_rec: 0, def_safeties: 0, def_tds: 0, st_tds: 0, def_blocked_kicks: 0,
   def_pts_allowed: null, def_yds_allowed: null,
@@ -359,10 +359,20 @@ export function parseBoxscore(json, knownKickers = {}, positionById = {}) {
         }
         const s = stats.get(id) ?? blank(id)
         switch (cat.name) {
-          case 'passing':
+          case 'passing': {
+            // anyone who throws a pass is listed here, whatever his position (a receiver's incomplete trick pass counts too)
+            const [cmp, att] = frac(get('C/ATT'))
+            s.pass_cmp = cmp; s.pass_att = att
             s.pass_yds = num(get('YDS')); s.pass_td = num(get('TD')); s.pass_int = num(get('INT'))
             // ESPN's passing SACKS column reads "sacks-yards lost", e.g. "3-21"
             s.pass_sacked = num(String(get('SACKS') ?? '0').split('-')[0])
+            break
+          }
+          case 'kickReturns':
+            s.kr_yds = num(get('YDS'))
+            break
+          case 'puntReturns':
+            s.pr_yds = num(get('YDS'))
             break
           case 'rushing':
             s.rush_att = num(get('CAR')); s.rush_yds = num(get('YDS')); s.rush_td = num(get('TD'))

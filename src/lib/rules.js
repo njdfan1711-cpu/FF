@@ -7,10 +7,10 @@ export const DEFAULT_PA_TIERS = [
 ]
 
 export const DEFAULT_SCORING = {
-  pass_yd: 0.04, pass_td: 4, pass_int: -2, pass_sack: 0,
+  pass_yd: 0.04, pass_td: 4, pass_int: -2, pass_sack: 0, pass_cmp: 0, pass_inc: 0,
   rush_att: 0, rush_yd: 0.1, rush_td: 6,
   rec: 1, rec_yd: 0.1, rec_td: 6,
-  fum_lost: -2,
+  fum_lost: -2, kr_yd: 0, pr_yd: 0,
   fg: 3, fg_yd: 0, fg_bonus_40: 0, fg_bonus_50: 0, fg_miss: -1, xp: 1, xp_miss: 0, two_pt: 0,
   bonus_pass_300: 0, bonus_rush_100: 0, bonus_rec_100: 0,
   def_sack: 1, def_int: 2, def_fum_rec: 2, def_safety: 2, def_td: 6, st_td: 6, def_blocked_kick: 2,
@@ -27,6 +27,12 @@ export const SCORING_GROUPS = [
     { key: 'pass_td', label: 'Passing touchdown' },
     { key: 'pass_int', label: 'Interception thrown' },
     { key: 'pass_sack', label: 'Sacked (QB)' },
+    { key: 'pass_cmp', label: 'Completion' },
+    { key: 'pass_inc', label: 'Incomplete pass (any player who throws one)' },
+  ] },
+  { title: 'Returns', fields: [
+    { key: 'kr_yd', label: 'Kickoff return yard', perYard: true },
+    { key: 'pr_yd', label: 'Punt return yard', perYard: true },
   ] },
   { title: 'Rushing', fields: [
     { key: 'rush_att', label: 'Rushing attempt (carry)' },
@@ -80,6 +86,10 @@ export const SAMPLE_GAMES = [
     s: { fg_made: 1, fg_att: 1, fg_yds: 47 } },
   { name: 'K: 3 of 4 FG (47, 32, 52 yds), 2 XP',
     s: { fg_made: 3, fg_att: 4, fg_yds: 131, fg_40_49: 1, fg_50_plus: 1, xp_made: 2 } },
+  { name: 'QB: 24 of 38 passing',
+    s: { pass_cmp: 24, pass_att: 38 } },
+  { name: 'RB: 75 kickoff return yards',
+    s: { kr_yds: 75 } },
   { name: 'RB: 1 two-point conversion',
     s: { two_pt: 1 } },
   { name: 'K: 2 of 3 extra points',
@@ -104,6 +114,8 @@ export function calcPoints(s, sc) {
   const x = (k) => n(s[k])
   let p =
     x('pass_yds') * g('pass_yd') + x('pass_td') * g('pass_td') + x('pass_int') * g('pass_int') + x('pass_sacked') * g('pass_sack') +
+    x('pass_cmp') * g('pass_cmp') + Math.max(x('pass_att') - x('pass_cmp'), 0) * g('pass_inc') +
+    x('kr_yds') * g('kr_yd') + x('pr_yds') * g('pr_yd') +
     x('rush_att') * g('rush_att') + x('rush_yds') * g('rush_yd') + x('rush_td') * g('rush_td') +
     x('rec') * g('rec') + x('rec_yds') * g('rec_yd') + x('rec_td') * g('rec_td') +
     x('fum_lost') * g('fum_lost') + x('two_pt') * g('two_pt') +
@@ -142,6 +154,10 @@ export function scoreLines(s, sc) {
   add('Passing touchdowns', x('pass_td'), g('pass_td'))
   add('Interceptions thrown', x('pass_int'), g('pass_int'))
   add('Times sacked', x('pass_sacked'), g('pass_sack'))
+  add('Pass completions', x('pass_cmp'), g('pass_cmp'))
+  add('Incomplete passes', Math.max(x('pass_att') - x('pass_cmp'), 0), g('pass_inc'))
+  add('Kickoff return yards', x('kr_yds'), g('kr_yd'))
+  add('Punt return yards', x('pr_yds'), g('pr_yd'))
   add('Rushing attempts', x('rush_att'), g('rush_att'))
   add('Rushing yards', x('rush_yds'), g('rush_yd'))
   add('Rushing touchdowns', x('rush_td'), g('rush_td'))

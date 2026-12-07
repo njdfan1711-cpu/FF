@@ -35,12 +35,39 @@ export default function NflData() {
   const rank = useAction()
   const injuries = useAction()
   const status = useAction()
+  const bulk = useAction()
+  const [bulkThrough, setBulkThrough] = useState('')
+  const [bulkNote, setBulkNote] = useState('')
 
   const go = (act, key, payload, msg) => act.run(async () => {
     setOut((o) => ({ ...o, [key]: null }))
     const data = await callAdmin(payload)
     setOut((o) => ({ ...o, [key]: data }))
   }, msg)
+
+  // Re-pull weeks 1 to N one after another (each week is its own request, so nothing times out), adding up the results
+  const repullAll = () => bulk.run(async () => {
+    const last = toNum(bulkThrough)
+    if (!last || last < 1 || last > 18) throw new Error('Enter the last finished week, from 1 to 18.')
+    setOut((o) => ({ ...o, bulk: null }))
+    const total = { weeks: 0 }
+    const warnings = []
+    const errors = []
+    for (let w = 1; w <= last; w += 1) {
+      setBulkNote(`Pulling week ${w} of ${last}…`)
+      try {
+        const d = await callAdmin({ action: 'backfillWeek', year: toNum(year), week: w })
+        total.weeks += 1
+        for (const [k, v] of Object.entries(d)) if (typeof v === 'number') total[k] = (total[k] ?? 0) + v
+        for (const x of d.warnings ?? []) warnings.push(`Week ${w}: ${x}`)
+        for (const x of d.errors ?? []) errors.push(`Week ${w}: ${x}`)
+      } catch (e) {
+        errors.push(`Week ${w}: ${e.message}`)
+      }
+    }
+    setBulkNote('')
+    setOut((o) => ({ ...o, bulk: { ...total, warnings, errors } }))
+  }, 'All weeks pulled')
 
   const importRanks = () => rank.run(async () => {
     const rows = ranks.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
@@ -89,6 +116,17 @@ export default function NflData() {
           {pull.busy ? 'Pulling…' : 'Pull stats for this week'}
         </Button>
         <Result data={out.pull} />
+      </Card>
+
+      <Card title="Re-pull every finished week" subtitle="Use this after a new scoring item is added (completions, return yards, two-point conversions and so on). Older games were saved before those numbers were tracked, so every finished week needs to be pulled once more. It goes one week at a time and can take a few minutes. Keep this page open until it finishes.">
+        <div className="mb-3 grid grid-cols-2 gap-3">
+          <Field label="Season"><NumInput step="1" value={year} onChange={setYear} /></Field>
+          <Field label="Last finished week"><NumInput step="1" min="1" max="18" value={bulkThrough} onChange={setBulkThrough} /></Field>
+        </div>
+        <ActionStatus error={bulk.error} done={bulk.done} />
+        {bulkNote && <p className="mb-2 text-sm text-muted">{bulkNote}</p>}
+        <Button onClick={repullAll} disabled={bulk.busy || !bulkThrough}>{bulk.busy ? 'Pulling…' : 'Re-pull weeks 1 to ' + (bulkThrough || '…')}</Button>
+        <Result data={out.bulk} />
       </Card>
 
       <Card title="Live data check" subtitle="Is live scoring working? Shows when ESPN was last asked for scores and, for each recent game, whether its stats are saved. Run this if a finished game is missing stats.">

@@ -93,6 +93,8 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
     <LeagueContext.Provider value={ctx}>
       <div className="app-shell mx-auto max-w-3xl p-4 sm:p-6">
         <div className="app-top">
+        {/* the league header (name, season, switch league, sign out) only appears on the League tab; on every other tab the nav bar is the top of the page */}
+        {current === 'league' && (
         <header className="app-header mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <Avatar url={myTeam?.owner?.avatar_url} name={myTeam?.owner?.display_name ?? ''} size={44} />
@@ -121,6 +123,7 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
             <Button variant="ghost" small onClick={() => supabase.auth.signOut()}>Sign out</Button>
           </div>
         </header>
+        )}
 
         <Tabs tabs={tabs} value={current} onChange={setTab} className="main-tabs mb-4" />
         </div>

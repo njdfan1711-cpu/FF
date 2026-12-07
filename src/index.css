@@ -60,7 +60,8 @@ html[data-theme='wide'] .app-top .text-muted { color: #b8c6e3; }
 html[data-theme='wide'] .app-top h1 { color: #fff; }
 html[data-theme='wide'] .app-header button[class*='border-transparent'] { color: #fff; }
 html[data-theme='wide'] .app-header button[class*='border-transparent']:hover { background: rgba(255, 255, 255, 0.12); }
-html[data-theme='wide'] .main-tabs { margin: 0; padding: 0 var(--gutter); gap: 0; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+html[data-theme='wide'] .main-tabs { margin: 0; padding: 0 var(--gutter); gap: 0; }
+html[data-theme='wide'] .app-header + .main-tabs { border-top: 1px solid rgba(255, 255, 255, 0.14); }
 html[data-theme='wide'] .main-tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: #b8c6e3; padding: 0.85rem 1rem; }
 html[data-theme='wide'] .main-tabs button:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 html[data-theme='wide'] .main-tabs button[aria-selected='true'] { border-bottom-color: #7aa2ff; background: transparent; color: #fff; }
