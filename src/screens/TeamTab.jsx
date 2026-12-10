@@ -7,7 +7,7 @@ import StatusPills from '../components/StatusPills'
 import { SLOT_LABEL, STARTER_SLOTS, eligibleSlots, fmtPts, isStarter, kickoffCompact, rowShade, slotRank } from '../lib/lineup'
 
 export default function TeamTab() {
-  const { league, myTeam } = useLeague()
+  const { league, myTeam, guillotine } = useLeague()
   const season = league.current_season
   const irOn = !!league.ir_enabled
   const [curWeek, setCurWeek] = useState(null)
@@ -53,6 +53,9 @@ export default function TeamTab() {
   const dirty = (rows ?? []).some((r) => assign[r.player_id] !== r.slot)
 
   if (!myTeam) return <Notice tone="warn">You don’t have a team in this league yet.</Notice>
+  if (guillotine?.my_cut_week) {
+    return <Notice tone="error">Your team was cut from the guillotine league in Week {guillotine.my_cut_week}. Your players were released to the free-agent pool, so there is no lineup to set. You can still follow the league on the Guillotine tab.</Notice>
+  }
   if (rows === null || week === null) return <Spinner />
 
   const sorted = [...rows].sort((a, b) =>

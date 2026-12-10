@@ -63,6 +63,8 @@ function describe(row) {
     case 'draft_reset': return { title: `Ended and reset the ${d.season} draft`, lines: [`${d.picks_cleared} pick(s) cleared`] }
     case 'playoffs_built': return { title: `Built the ${d.season} playoffs`, lines: [] }
     case 'playoffs_advanced': return { title: `Advanced the ${d.season} playoffs`, lines: [`${d.games} new game(s)`] }
+    case 'guillotine_cut': return { title: `${d.team} was cut in week ${d.week}`, lines: [`${d.points} points that week · ${d.season_points} on the season${d.auto ? ' · cut automatically' : ''}`] }
+    case 'roster_import': return { title: `Imported rosters for ${d.teams} team${d.teams === 1 ? '' : 's'}`, lines: [`${d.added} added, ${d.updated} updated, ${d.dropped} dropped${d.renamed ? `, ${d.renamed} renamed` : ''}${d.skipped ? `, ${d.skipped} skipped` : ''} (${d.replace ? 'replaced rosters' : 'added to rosters'})`] }
     case 'lineup_edited': return { title: `Edited ${d.team}'s week ${d.week} lineup`, lines: [`${d.changes} change(s), ${d.season} season`] }
     case 'draft_pick_undone': return { title: 'Undid the last draft pick', lines: [] }
     case 'role_changed': return { title: `${d.member} is now a ${d.role}`, lines: [] }

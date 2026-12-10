@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { supabase, unwrap } from '../lib/supabase'
 import { Avatar, Badge, Card, Empty, Notice, Select, Spinner, Stack, useLeague } from '../ui'
 import { useSeasons } from '../lib/seasons'
 import PlayerLink from '../components/PlayerLink'
 import StatusPills from '../components/StatusPills'
 import ScoreBreakdown from '../components/ScoreBreakdown'
+import WeekStepper from '../components/WeekStepper'
 import { SLOT_ORDER, expandSlots, fmtPts, isStarter, kickoffCompact, rowShade, shortName } from '../lib/lineup'
 
 const BRACKET = { championship: 'Championship bracket', consolation: 'Consolation bracket' }
@@ -64,21 +64,6 @@ function Row({ slot, home, away, bench, onPoints }) {
       <Side p={home} bench={bench} onPoints={onPoints} />
       <div className={`flex items-center justify-center border-x border-rule font-display text-sm ${bench ? 'bg-slate-200 text-slate-600' : 'bg-brand-soft text-brand-dark'}`}>{slot}</div>
       <Side p={away} right bench={bench} onPoints={onPoints} />
-    </div>
-  )
-}
-
-function WeekStepper({ week, curWeek, showNow, onChange }) {
-  const weeks = Array.from({ length: 17 }, (_, i) => i + 1)
-  const btn = 'flex h-9 w-9 items-center justify-center text-ink hover:bg-brand-soft disabled:opacity-30'
-  return (
-    <div className="inline-flex items-center overflow-hidden rounded-full border border-line bg-paper">
-      <button type="button" aria-label="Previous week" className={btn} disabled={week <= 1} onClick={() => onChange(week - 1)}><ChevronLeft size={18} /></button>
-      <select aria-label="Week" value={week} onChange={(e) => onChange(Number(e.target.value))}
-        className="h-9 border-x border-line bg-transparent px-2 text-center text-sm font-medium text-ink focus:outline-none">
-        {weeks.map((w) => <option key={w} value={w}>Week {w}{showNow && w === curWeek ? ' (now)' : ''}</option>)}
-      </select>
-      <button type="button" aria-label="Next week" className={btn} disabled={week >= 17} onClick={() => onChange(week + 1)}><ChevronRight size={18} /></button>
     </div>
   )
 }

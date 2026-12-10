@@ -12,6 +12,7 @@ import ProfileTab from './ProfileTab'
 import DraftTab from './DraftTab'
 import KeepersTab from './KeepersTab'
 import CommissionerTools from '../commissioner/CommissionerTools'
+import GuillotineTab from './GuillotineTab'
 import { TradeBanner, TradePopup } from '../components/TradeAlerts'
 import { pingStats } from '../lib/refreshStats'
 
@@ -20,6 +21,8 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
   const [error, setError] = useState('')
   const [tab, setTab] = useState('league')
   const [alerts, setAlerts] = useState([])
+  const [guillotine, setGuillotine] = useState(null)   // summary for guillotine leagues (alive count, my cut week, pending tie...)
+  const [commishStart, setCommishStart] = useState(null)
 
   const load = useCallback(async () => {
     try {
@@ -50,6 +53,16 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', onVis) }
   }, [loadAlerts])
 
+  const loadGuillotine = useCallback(async () => {
+    const { data, error } = await supabase.rpc('guillotine_status', { p_league: leagueId })
+    if (!error) setGuillotine(data?.enabled ? data : null)
+  }, [leagueId])
+  useEffect(() => {
+    loadGuillotine()
+    const iv = setInterval(loadGuillotine, 60000)
+    return () => clearInterval(iv)
+  }, [loadGuillotine])
+
   // Keeps NFL scores fresh while the site is open, in case the background job is not running
   useEffect(() => {
     const tick = () => { if (document.visibilityState === 'visible') pingStats() }
@@ -72,14 +85,14 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
   const myTeam = data.teams.find((t) => t.owner_id === userId) ?? null
   const isCommissioner = data.members.find((m) => m.user_id === userId)?.role === 'commissioner'
 
-  const ctx = { session, userId, ...data, myTeam, isCommissioner, reload: load, refreshAlerts: loadAlerts }
+  const ctx = { session, userId, ...data, myTeam, isCommissioner, guillotine, refreshGuillotine: loadGuillotine, reload: load, refreshAlerts: loadAlerts }
 
   const tabs = [
     { id: 'league', label: 'League' },
     { id: 'team', label: 'Team' },
-    { id: 'matchup', label: 'Matchup' },
-    { id: 'standings', label: 'Standings' },
-    { id: 'playoffs', label: 'Playoffs' },
+    ...(data.league.guillotine_enabled
+      ? [{ id: 'guillotine', label: 'Guillotine' }]
+      : [{ id: 'matchup', label: 'Matchup' }, { id: 'standings', label: 'Standings' }, { id: 'playoffs', label: 'Playoffs' }]),
     { id: 'draft', label: 'Draft' },
     { id: 'keepers', label: 'Keepers' },
     { id: 'players', label: 'Players' },
@@ -128,11 +141,18 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
         <Tabs tabs={tabs} value={current} onChange={setTab} className="main-tabs mb-4" />
         </div>
 
+        {isCommissioner && guillotine?.pending === 'tie' && current !== 'commissioner' && (
+          <div role="status" className="ff-bleed mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold/40 bg-gold-soft px-3 py-2.5 text-sm text-gold">
+            <div><div className="font-semibold">A guillotine tie needs your decision</div><div>Week {guillotine.pending_week}: teams are tied for the cut and nothing else can settle it.</div></div>
+            <Button small onClick={() => { setCommishStart('guillotine'); setTab('commissioner') }}>Decide now</Button>
+          </div>
+        )}
         {current !== 'trades' && <TradeBanner alerts={alerts} onReview={() => setTab('trades')} />}
         <TradePopup alerts={alerts} userId={userId} onReview={() => setTab('trades')} />
 
         {current === 'league' && <LeagueTab />}
         {current === 'team' && <TeamTab />}
+        {current === 'guillotine' && <GuillotineTab />}
         {current === 'matchup' && <MatchupTab />}
         {current === 'standings' && <StandingsTab />}
         {current === 'playoffs' && <PlayoffsTab />}
@@ -141,7 +161,7 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
         {current === 'players' && <PlayersTab />}
         {current === 'trades' && <TradesTab />}
         {current === 'profile' && <ProfileTab />}
-        {current === 'commissioner' && <CommissionerTools />}
+        {current === 'commissioner' && <CommissionerTools initial={commishStart} />}
       </div>
     </LeagueContext.Provider>
   )
