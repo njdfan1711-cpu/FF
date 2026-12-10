@@ -15,6 +15,8 @@ export default function PlayoffsTab() {
   const [order, setOrder] = useState(null) // draft-order preview, null until both finals are final
   const [error, setError] = useState('')
   const act = useAction()
+  const once = !!league.once_enabled
+  const seedBy = once && !league.once_head_to_head ? 'total points' : 'record'
 
   const load = useCallback(async () => {
     try {
@@ -115,9 +117,9 @@ export default function PlayoffsTab() {
         }
       >
         <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
-          <li><span className="text-ink">Championship bracket:</span> regular-season finishers 1 to 6. The top 2 get a bye.</li>
+          <li><span className="text-ink">Championship bracket:</span> regular-season finishers 1 to 6. The top 2 get a bye. Seeded by {seedBy}.</li>
           <li><span className="text-ink">Consolation bracket:</span> finishers 7 to 12. 7th and 8th get a bye and play the winners of 9th v 12th and 10th v 11th.</li>
-          <li>The consolation winner gets the <span className="font-medium text-ink">first overall pick</span> in next year&apos;s draft.</li>
+          {!once && <li>The consolation winner gets the <span className="font-medium text-ink">first overall pick</span> in next year&apos;s draft.</li>}
         </ul>
         {isCommissioner && (
           <div className="mt-4 space-y-3">
@@ -137,9 +139,9 @@ export default function PlayoffsTab() {
       </Card>
 
       {bracketView('championship', 'Championship bracket', 'Winner is the league champion.')}
-      {bracketView('consolation', 'Consolation bracket', 'Winner gets the first overall pick next year.')}
+      {bracketView('consolation', 'Consolation bracket', once ? 'For finishers 7 to 12.' : 'Winner gets the first overall pick next year.')}
 
-      {order && (
+      {order && !once && (
         <Card
           title={`${season + 1} draft order`}
           subtitle="From the playoff results: consolation bracket first (winner picks 1st), then the championship bracket (champion picks last). Teams that went out in the same round: the worse regular-season finish picks first."

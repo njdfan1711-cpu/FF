@@ -3,11 +3,17 @@ import { supabase, unwrap } from '../lib/supabase'
 import { Avatar, Badge, Button, Card, Empty, Select, Spinner, Stack, useLeague } from '../ui'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useSeasons } from '../lib/seasons'
+import PointsStandings from './PointsStandings'
 
 const fmt = (v) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const record = (r) => `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ''}`
 
 export default function StandingsTab() {
+  const { league } = useLeague()
+  return league.once_enabled && !league.once_head_to_head ? <PointsStandings /> : <RecordStandings />
+}
+
+function RecordStandings() {
   const { league, teams, myTeam } = useLeague()
   const [season, setSeason] = useState(league.current_season)
   const seasons = useSeasons(league.id, league.current_season)
@@ -131,8 +137,8 @@ export default function StandingsTab() {
                 <Th k="record">Record</Th>
                 <Th k="pf" right><span className="sm:hidden">PF</span><span className="hidden sm:inline">Points for</span></Th>
                 <Th k="pa" right><span className="sm:hidden">PA</span><span className="hidden sm:inline">Points against</span></Th>
-                {league.waiver_blind_bid && <Th k="budget" right>Budget</Th>}
-                <Th k="moves" right last>Moves</Th>
+                {!league.once_enabled && league.waiver_blind_bid && <Th k="budget" right>{league.dynasty_enabled ? 'Cap space' : 'Budget'}</Th>}
+                {!league.once_enabled && <Th k="moves" right last>Moves</Th>}
               </tr>
             </thead>
             <tbody>
@@ -151,8 +157,8 @@ export default function StandingsTab() {
                   <td className="py-2.5 pr-3 font-medium">{record(r)}</td>
                   <td className="py-2.5 pr-3 text-right tabular-nums">{fmt(r.pf)}</td>
                   <td className="py-2.5 pr-3 text-right tabular-nums">{fmt(r.pa)}</td>
-                  {league.waiver_blind_bid && <td className="py-2.5 pr-3 text-right tabular-nums">{r.budget}</td>}
-                  <td className="py-2.5 text-right tabular-nums">{r.moves}</td>
+                  {!league.once_enabled && league.waiver_blind_bid && <td className="py-2.5 pr-3 text-right tabular-nums">{r.budget}</td>}
+                  {!league.once_enabled && <td className="py-2.5 text-right tabular-nums">{r.moves}</td>}
                 </tr>
               ))}
             </tbody>

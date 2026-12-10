@@ -16,6 +16,8 @@ export default function PastLineups() {
   const [q, setQ] = useState('')
   const [found, setFound] = useState(null)
   const act = useAction()
+  const once = !!league.once_enabled // starting slots only, finished weeks only
+  const slotsFor = (position) => eligibleSlots(position, irOn).filter((s) => !once || s !== 'BN')
   const search = useAction()
 
   useEffect(() => {
@@ -64,7 +66,7 @@ export default function PastLineups() {
 
   const addPlayer = (p) => {
     if (slotOf(p.id)) return
-    setDraft((d) => [...d, { player_id: p.id, full_name: p.full_name, position: p.position, nfl_team: p.nfl_team, slot: 'BN', points: 0 }])
+    setDraft((d) => [...d, { player_id: p.id, full_name: p.full_name, position: p.position, nfl_team: p.nfl_team, slot: once ? slotsFor(p.position)[0] : 'BN', points: 0 }])
   }
 
   const save = () => act.run(async () => {
@@ -74,7 +76,7 @@ export default function PastLineups() {
     return n
   }, 'Lineup saved. Scores and standings now use it.')
 
-  const weeks = Array.from({ length: 17 }, (_, i) => i + 1)
+  const weeks = Array.from({ length: 17 }, (_, i) => i + 1).filter((w) => !once || w < curWeek)
   return (
     <Stack>
       <Card
@@ -115,7 +117,7 @@ export default function PastLineups() {
                     <div className="flex items-center gap-2">
                       <span className="w-14 text-right text-sm font-semibold tabular-nums">{fmtPts(r.points)}</span>
                       <Select aria-label={`Slot for ${r.full_name}`} value={r.slot} onChange={(e) => setSlot(r.player_id, e.target.value)} className="!w-auto">
-                        {eligibleSlots(r.position, irOn).map((s) => <option key={s} value={s}>{s === 'BN' ? 'Bench' : s}</option>)}
+                        {slotsFor(r.position).map((s) => <option key={s} value={s}>{s === 'BN' ? 'Bench' : s}</option>)}
                       </Select>
                       <Button small variant="ghost" className="!text-out" onClick={() => remove(r.player_id)}>Remove</Button>
                     </div>
@@ -131,7 +133,7 @@ export default function PastLineups() {
         )}
       </Card>
 
-      <Card title="Add a player to this lineup" subtitle="Search any player, add him to the bench, then give him a slot above and save.">
+      <Card title="Add a player to this lineup" subtitle={once ? 'Search any player, add him, check his slot above and save.' : 'Search any player, add him to the bench, then give him a slot above and save.'}>
         <form onSubmit={find} className="flex gap-2">
           <TextInput placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search players" />
           <Button type="submit" variant="secondary" disabled={search.busy}>Search</Button>

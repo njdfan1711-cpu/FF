@@ -24,6 +24,28 @@ export default function LeagueTab() {
         </ul>
       </Card>
 
+      {league.dynasty_enabled ? (
+        <Card title="Dynasty rules" subtitle="Set by your commissioner">
+          <ul className="list-disc space-y-1.5 pl-5 text-sm">
+            <li>Salary cap: {league.dynasty_cap}.</li>
+            <li>Draft picks are priced by round. Pickups cost the winning bid, or 1 without a bid.</li>
+            <li>Choose a contract of 1 to {league.dynasty_max_years} seasons within a week of signing (or before Week 1).</li>
+            <li>Dropping a player leaves {league.dynasty_dead_pct}% of his salary as dead money in each season left.</li>
+            <li>Expiring players can be extended with a {league.dynasty_raise_pct}% raise; otherwise they return to the pool.</li>
+          </ul>
+        </Card>
+      ) : league.once_enabled ? (
+        <Card title="Start ’em once rules" subtitle="Set by your commissioner">
+          <ul className="list-disc space-y-1.5 pl-5 text-sm">
+            <li>No draft. Fill your starting slots each week with any players.</li>
+            <li>You can use each player only once all season, playoffs included.</li>
+            <li>A pick locks at the player’s kickoff and stays hidden from others until then.</li>
+            <li>{league.guillotine_enabled ? 'Guillotine: the lowest score each week is cut.'
+              : league.once_head_to_head ? 'Head-to-head matchups, then playoffs in Weeks 15–17.'
+              : `Season points through Week ${league.regular_season_weeks}, then playoffs in Weeks 15–17.`}</li>
+          </ul>
+        </Card>
+      ) : (
       <Card title="Keeper rules" subtitle="Set by your commissioner">
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
           {rulesSummary(league).map((line) => <li key={line}>{line}</li>)}
@@ -34,6 +56,7 @@ export default function LeagueTab() {
           </p>
         )}
       </Card>
+      )}
     </Stack>
   )
 }

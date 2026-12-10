@@ -5,6 +5,8 @@ import LeagueTab from './LeagueTab'
 import StandingsTab from './StandingsTab'
 import PlayoffsTab from './PlayoffsTab'
 import TeamTab from './TeamTab'
+import PicksTab from './PicksTab'
+import ContractsTab from './ContractsTab'
 import MatchupTab from './MatchupTab'
 import PlayersTab from './PlayersTab'
 import TradesTab from './TradesTab'
@@ -87,16 +89,19 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
 
   const ctx = { session, userId, ...data, myTeam, isCommissioner, guillotine, refreshGuillotine: loadGuillotine, reload: load, refreshAlerts: loadAlerts }
 
+  const once = !!data.league.once_enabled // Start 'em once: no draft, rosters, bids or trades
   const tabs = [
     { id: 'league', label: 'League' },
-    { id: 'team', label: 'Team' },
+    { id: 'team', label: once ? 'Picks' : 'Team' },
     ...(data.league.guillotine_enabled
       ? [{ id: 'guillotine', label: 'Guillotine' }]
       : [{ id: 'matchup', label: 'Matchup' }, { id: 'standings', label: 'Standings' }, { id: 'playoffs', label: 'Playoffs' }]),
-    { id: 'draft', label: 'Draft' },
-    { id: 'keepers', label: 'Keepers' },
-    { id: 'players', label: 'Players' },
-    { id: 'trades', label: 'Trades' },
+    ...(once ? [] : [
+      { id: 'draft', label: 'Draft' },
+      data.league.dynasty_enabled ? { id: 'contracts', label: 'Contracts' } : { id: 'keepers', label: 'Keepers' },
+      { id: 'players', label: 'Players' },
+      { id: 'trades', label: 'Trades' },
+    ]),
     { id: 'profile', label: 'Profile' },
     ...(isCommissioner ? [{ id: 'commissioner', label: 'Commissioner tools' }] : []),
   ]
@@ -151,13 +156,14 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
         <TradePopup alerts={alerts} userId={userId} onReview={() => setTab('trades')} />
 
         {current === 'league' && <LeagueTab />}
-        {current === 'team' && <TeamTab />}
+        {current === 'team' && (once ? <PicksTab /> : <TeamTab />)}
         {current === 'guillotine' && <GuillotineTab />}
         {current === 'matchup' && <MatchupTab />}
         {current === 'standings' && <StandingsTab />}
         {current === 'playoffs' && <PlayoffsTab />}
         {current === 'draft' && <DraftTab />}
         {current === 'keepers' && <KeepersTab />}
+        {current === 'contracts' && <ContractsTab />}
         {current === 'players' && <PlayersTab />}
         {current === 'trades' && <TradesTab />}
         {current === 'profile' && <ProfileTab />}

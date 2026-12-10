@@ -29,6 +29,8 @@ database/19_two_point_conversions.sql   two-point conversion scoring item
 database/20_completions_and_returns.sql   completions, incomplete passes, kickoff and punt return yards
 database/21_import_rosters.sql   commissioner roster import from a CSV
 database/22_guillotine_mode.sql   optional guillotine league mode
+database/24_dynasty.sql         optional Dynasty mode (run after 23)
+database/23_start_em_once.sql  optional Start 'em once mode (run after 22)
 database/02_cron_and_realtime.sql                the 30-second stats schedule and draft pick clock (run LAST)
 ```
 
@@ -151,6 +153,16 @@ Profile tab: upload a profile photo (cropped square, stored in Supabase Storage)
 - Scoring includes points per carry, per reception, and for a QB being sacked (negative number to dock points).
 - Fractional points everywhere. A 47-yard field goal can score 4.7 (flat 0 plus 0.1 per yard).
 - Points allowed counts only the opponent's offensive points. Their defensive and special-teams scores and safeties don't count against your defense.
+
+## Start 'em once (optional)
+Commissioner tools, Format. No draft or rosters: GMs fill the starting slots each week, using each player only once per season (playoffs included). Two GMs can use the same player. Picks lock and become visible at kickoff.
+Formats: season points (default, then the usual playoffs), head-to-head, or guillotine.
+The format can't move between Standard and Start 'em once after the season's lineups have started playing.
+
+## Dynasty (optional)
+Commissioner tools, Dynasty. Salary cap (default 200), contracts of 1 to 4 seasons, dead money (50%), extensions (20% raise), no franchise tag.
+Offseason: set the next draft order (Playoffs tab), open extensions, close them, Start next season, then build the draft board.
+The app doesn't know who is a rookie, so the offseason draft includes every unsigned player.
 
 ## Not built yet
 

@@ -10,6 +10,8 @@ import PastLineups from './PastLineups'
 import ImportRosters from './ImportRosters'
 import Members from './Members'
 import Schedule from './Schedule'
+import DynastySettings from './DynastySettings'
+import FormatSettings from './FormatSettings'
 import GuillotineSettings from './GuillotineSettings'
 import WaiverSettings from './WaiverSettings'
 import NflData from './NflData'
@@ -17,6 +19,8 @@ import ActivityLog from './ActivityLog'
 
 const SECTIONS = [
   { id: 'settings', label: 'Settings', Component: LeagueSettings },
+  { id: 'format', label: 'Format', Component: FormatSettings },
+  { id: 'dynasty', label: 'Dynasty', Component: DynastySettings },
   { id: 'scoring', label: 'Scoring', Component: ScoringEditor },
   { id: 'roster', label: 'Lineup slots', Component: RosterRules },
   { id: 'keepers', label: 'Keepers', Component: KeeperRules },
@@ -34,8 +38,13 @@ const SECTIONS = [
 
 export default function CommissionerTools({ initial }) {
   const { league } = useLeague()
-  // a guillotine league has no schedule to build
-  const sections = SECTIONS.filter((s) => !(s.id === 'schedule' && league.guillotine_enabled))
+  // guillotine and points-only leagues have no schedule; Start 'em once has no draft, rosters or waivers
+  const hidden = [
+    ...(league.guillotine_enabled || (league.once_enabled && !league.once_head_to_head) ? ['schedule'] : []),
+    ...(league.once_enabled ? ['keepers', 'waivers', 'draft', 'rosters', 'import'] : []),
+  ]
+  if (league.dynasty_enabled) hidden.push('keepers', 'guillotine', 'format')
+  const sections = SECTIONS.filter((s) => !hidden.includes(s.id))
   const [section, setSection] = useState(sections.some((s) => s.id === initial) ? initial : 'settings')
   const { Component } = sections.find((s) => s.id === section) ?? sections[0]
   return (

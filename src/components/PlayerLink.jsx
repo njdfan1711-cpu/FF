@@ -227,7 +227,7 @@ function PlayerStatsModal({ playerId, name, position, team, onClose }) {
             </div>
             {prof && (
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                {prof.owner_team_id
+                {league.once_enabled ? null : prof.owner_team_id
                   ? <Badge tone="neutral">On {prof.owner_team_name}{prof.owner_name ? ` · GM ${prof.owner_name}` : ''}</Badge>
                   : <Badge tone="alive">Free agent · {prof.locked ? 'locked until Tuesday' : 'available'}</Badge>}
                 {prof.bye_week ? <Badge tone="neutral">Bye: Week {prof.bye_week}</Badge> : null}

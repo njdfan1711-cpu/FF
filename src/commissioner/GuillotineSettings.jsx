@@ -23,7 +23,7 @@ export default function GuillotineSettings() {
   const submit = () => save.run(async () => {
     if (!Number.isInteger(f) || f < 1 || f > FINAL_WEEK) throw new Error(`First elimination week must be 1 to ${FINAL_WEEK}.`)
     if (!Number.isInteger(c) || c < 1 || c > 6) throw new Error('Teams cut per week must be 1 to 6.')
-    unwrap(await supabase.from('leagues').update({ guillotine_enabled: on, guillotine_first_week: f, guillotine_cuts_per_week: c }).eq('id', league.id))
+    unwrap(await supabase.from('leagues').update({ guillotine_enabled: on, guillotine_first_week: f, guillotine_cuts_per_week: c, ...(on && league.once_enabled ? { once_head_to_head: false } : {}) }).eq('id', league.id))
     await reload()
     refreshGuillotine?.()
   }, 'Guillotine settings saved')
@@ -36,7 +36,9 @@ export default function GuillotineSettings() {
             checked={on}
             onChange={setOn}
             label="Run this league as a guillotine league"
-            hint="Off by default. When on, the Matchup, Standings and Playoffs tabs are replaced by a Guillotine tab. A cut team’s players go back to the free-agent pool, and that team can no longer set a lineup, bid, add players or trade."
+            hint={league.once_enabled
+              ? 'The Matchup, Standings and Playoffs tabs are replaced by a Guillotine tab. A cut team can’t make any more picks.'
+              : 'Off by default. When on, the Matchup, Standings and Playoffs tabs are replaced by a Guillotine tab. A cut team’s players go back to the free-agent pool, and that team can no longer set a lineup, bid, add players or trade.'}
           />
           <div className="grid grid-cols-2 gap-3">
             <Field label="First elimination week"><NumInput step="1" min="1" max="17" value={first} onChange={setFirst} /></Field>

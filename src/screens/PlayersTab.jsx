@@ -100,7 +100,7 @@ export default function PlayersTab() {
       >
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <Badge tone={full ? 'out' : 'brand'}>Roster {roster.length}/{limit}</Badge>
-          {blind && budget !== null && <Badge tone="gold">Budget left: {budget}</Badge>}
+          {blind && budget !== null && <Badge tone="gold">{league.dynasty_enabled ? 'Cap space' : 'Budget left'}: {budget}</Badge>}
         </div>
         <div className="mb-3 flex flex-wrap gap-2">
           <TextInput aria-label="Search players" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} className="!w-auto min-w-0 basis-full sm:basis-0 sm:flex-1" />
@@ -158,8 +158,8 @@ export default function PlayersTab() {
                   <div className="mt-2 space-y-3 rounded-xl border border-brand bg-brand-soft p-3">
                     {active.kind === 'bid' && (
                       <label className="block text-sm">
-                        <span className="mb-1 block font-medium">Your bid (you have {budget})</span>
-                        <NumInput step="1" min="0" max={budget ?? undefined} value={amount} onChange={setAmount} />
+                        <span className="mb-1 block font-medium">{league.dynasty_enabled ? `Your bid becomes his salary (cap space ${budget})` : `Your bid (you have ${budget})`}</span>
+                        <NumInput step="1" min="0" max={league.dynasty_enabled ? league.dynasty_cap : budget ?? undefined} value={amount} onChange={setAmount} />
                       </label>
                     )}
                     {(full || drop) && (

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Crown, Scissors } from 'lucide-react'
 import { supabase, unwrap } from '../lib/supabase'
 import { Avatar, Badge, Card, Empty, Notice, Spinner, Stack, useLeague } from '../ui'
+import TeamWeekPicks from '../components/TeamWeekPicks'
 import WeekStepper from '../components/WeekStepper'
 import { fmtPts } from '../lib/lineup'
 
@@ -16,6 +17,7 @@ export default function GuillotineTab() {
   const [rows, setRows] = useState(null)
   const [cuts, setCuts] = useState([])
   const [error, setError] = useState('')
+  const [open, setOpen] = useState(null) // Start 'em once: team whose picks are showing
 
   useEffect(() => {
     supabase.rpc('current_nfl_week', { p_season: season }).then(({ data }) => {
@@ -68,7 +70,7 @@ export default function GuillotineTab() {
         </Notice>
       )}
       {guillotine?.my_cut_week && (
-        <Notice tone="error">You were cut in Week {guillotine.my_cut_week}. Your players went back to the free-agent pool and your team can no longer set a lineup, bid or trade. You can still follow the rest of the league here.</Notice>
+        <Notice tone="error">You were cut in Week {guillotine.my_cut_week}. {league.once_enabled ? 'Your team can’t make any more picks.' : 'Your players went back to the free-agent pool and your team can no longer set a lineup, bid or trade.'} You can still follow the rest of the league here.</Notice>
       )}
 
       <Card
@@ -104,6 +106,13 @@ export default function GuillotineTab() {
                     </div>
                   </div>
                   <div className="text-right font-display text-xl tabular-nums text-ink">{fmtPts(r.points)}</div>
+                  {league.once_enabled && (
+                    <div className="col-span-3 mt-1">
+                      <button type="button" aria-expanded={open === r.team_id} onClick={() => setOpen(open === r.team_id ? null : r.team_id)}
+                        className="text-xs font-medium text-brand-dark underline underline-offset-2">{open === r.team_id ? 'Hide picks' : 'Show picks'}</button>
+                      {open === r.team_id && <TeamWeekPicks teamId={r.team_id} season={season} week={week} />}
+                    </div>
+                  )}
                 </li>
               )
             })}
