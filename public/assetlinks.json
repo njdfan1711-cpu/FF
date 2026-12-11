@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.ff_orpin_kappa.twa",
+        "sha256_cert_fingerprints": ["0E:8B:CD:6A:46:AC:72:9B:DE:32:F8:7B:11:85:37:54:AE:AB:39:7A:31:AD:8F:04:58:EA:4B:7A:4E:06:A3:AB"]
+      }
+    }]
