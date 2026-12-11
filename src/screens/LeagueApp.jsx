@@ -16,6 +16,7 @@ import KeepersTab from './KeepersTab'
 import CommissionerTools from '../commissioner/CommissionerTools'
 import GuillotineTab from './GuillotineTab'
 import { TradeBanner, TradePopup } from '../components/TradeAlerts'
+import IosInstallHint from '../components/IosInstallHint'
 import { pingStats } from '../lib/refreshStats'
 
 export default function LeagueApp({ session, leagueId, memberships, onSwitch, onAddLeague }) {
@@ -25,6 +26,18 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
   const [alerts, setAlerts] = useState([])
   const [guillotine, setGuillotine] = useState(null)   // summary for guillotine leagues (alive count, my cut week, pending tie...)
   const [commishStart, setCommishStart] = useState(null)
+
+  // each tab change goes into history, so Android's back button returns to the previous tab instead of closing the app
+  const openTab = useCallback((next) => {
+    if (window.history.state?.tab !== next) window.history.pushState({ tab: next }, '')
+    setTab(next)
+  }, [])
+  useEffect(() => {
+    window.history.replaceState({ tab: 'league' }, '')
+    const onBack = (e) => setTab(e.state?.tab ?? 'league')
+    window.addEventListener('popstate', onBack)
+    return () => window.removeEventListener('popstate', onBack)
+  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -143,17 +156,18 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
         </header>
         )}
 
-        <Tabs tabs={tabs} value={current} onChange={setTab} className="main-tabs mb-4" />
+        <Tabs tabs={tabs} value={current} onChange={openTab} className="main-tabs mb-4" />
         </div>
 
         {isCommissioner && guillotine?.pending === 'tie' && current !== 'commissioner' && (
           <div role="status" className="ff-bleed mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold/40 bg-gold-soft px-3 py-2.5 text-sm text-gold">
             <div><div className="font-semibold">A guillotine tie needs your decision</div><div>Week {guillotine.pending_week}: teams are tied for the cut and nothing else can settle it.</div></div>
-            <Button small onClick={() => { setCommishStart('guillotine'); setTab('commissioner') }}>Decide now</Button>
+            <Button small onClick={() => { setCommishStart('guillotine'); openTab('commissioner') }}>Decide now</Button>
           </div>
         )}
-        {current !== 'trades' && <TradeBanner alerts={alerts} onReview={() => setTab('trades')} />}
-        <TradePopup alerts={alerts} userId={userId} onReview={() => setTab('trades')} />
+        {current === 'league' && <IosInstallHint />}
+        {current !== 'trades' && <TradeBanner alerts={alerts} onReview={() => openTab('trades')} />}
+        <TradePopup alerts={alerts} userId={userId} onReview={() => openTab('trades')} />
 
         {current === 'league' && <LeagueTab />}
         {current === 'team' && (once ? <PicksTab /> : <TeamTab />)}
