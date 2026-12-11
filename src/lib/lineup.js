@@ -44,9 +44,11 @@ export function kickoffLabel(iso) {
 /**
  * Row shading for a player: red when his team is on a bye, yellow for an injury designation (Q, D, O...),
  * none for a player on IR (his red IR pill is enough), gray on the bench. IR is checked first.
- * `edge` picks the colored bar on the side of the row ('out' = red, 'gold' = yellow).
+ * `edge` picks the colored bar on the side of the row ('out' = red, 'gold' = yellow, 'alive' = green).
  */
-export function rowShade(p, bench) {
+export function rowShade(p, bench, live) {
+  // a starter whose game is on right now is green; bench players stay gray
+  if (p && live && !bench) return { bg: 'bg-alive-soft', edge: 'alive' }
   const neutral = { bg: bench ? 'bg-slate-200/60' : 'bg-paper', edge: null }
   if (!p || p.injury_status === 'IR') return neutral
   if (p.on_bye) return { bg: 'bg-out-soft/70', edge: 'out' }

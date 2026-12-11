@@ -6,6 +6,7 @@ import StandingsTab from './StandingsTab'
 import PlayoffsTab from './PlayoffsTab'
 import TeamTab from './TeamTab'
 import PicksTab from './PicksTab'
+import Scoreboard from './Scoreboard'
 import ContractsTab from './ContractsTab'
 import MatchupTab from './MatchupTab'
 import PlayersTab from './PlayersTab'
@@ -103,12 +104,13 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
   const ctx = { session, userId, ...data, myTeam, isCommissioner, guillotine, refreshGuillotine: loadGuillotine, reload: load, refreshAlerts: loadAlerts }
 
   const once = !!data.league.once_enabled // Start 'em once: no draft, rosters, bids or trades
+  const scoreboard = once && !data.league.once_head_to_head // every entry's score instead of matchups
   const tabs = [
     { id: 'league', label: 'League' },
     { id: 'team', label: once ? 'Picks' : 'Team' },
     ...(data.league.guillotine_enabled
-      ? [{ id: 'guillotine', label: 'Guillotine' }]
-      : [{ id: 'matchup', label: 'Matchup' }, { id: 'standings', label: 'Standings' }, { id: 'playoffs', label: 'Playoffs' }]),
+      ? [...(scoreboard ? [{ id: 'matchup', label: 'Scoreboard' }] : []), { id: 'guillotine', label: 'Guillotine' }]
+      : [{ id: 'matchup', label: scoreboard ? 'Scoreboard' : 'Matchup' }, { id: 'standings', label: 'Standings' }, { id: 'playoffs', label: 'Playoffs' }]),
     ...(once ? [] : [
       { id: 'draft', label: 'Draft' },
       data.league.dynasty_enabled ? { id: 'contracts', label: 'Contracts' } : { id: 'keepers', label: 'Keepers' },
@@ -172,7 +174,7 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
         {current === 'league' && <LeagueTab />}
         {current === 'team' && (once ? <PicksTab /> : <TeamTab />)}
         {current === 'guillotine' && <GuillotineTab />}
-        {current === 'matchup' && <MatchupTab />}
+        {current === 'matchup' && (scoreboard ? <Scoreboard /> : <MatchupTab />)}
         {current === 'standings' && <StandingsTab />}
         {current === 'playoffs' && <PlayoffsTab />}
         {current === 'draft' && <DraftTab />}

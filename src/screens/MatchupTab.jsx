@@ -5,6 +5,8 @@ import { useSeasons } from '../lib/seasons'
 import PlayerLink from '../components/PlayerLink'
 import StatusPills from '../components/StatusPills'
 import ScoreBreakdown from '../components/ScoreBreakdown'
+import GameLine from '../components/GameLine'
+import { useLive } from '../lib/useLive'
 import WeekStepper from '../components/WeekStepper'
 import { SLOT_ORDER, expandSlots, fmtPts, isStarter, kickoffCompact, rowShade, shortName } from '../lib/lineup'
 
@@ -12,7 +14,7 @@ const BRACKET = { championship: 'Championship bracket', consolation: 'Consolatio
 
 const recordText = (s) => (s ? `${s.wins}-${s.losses}${s.ties ? `-${s.ties}` : ''}` : '0-0')
 
-const gameText = (p) => {
+export const gameText = (p) => {
   if (p.on_bye) return 'Bye week'
   if (!p.opp) return 'No game'
   const opp = p.opp.replace('@ ', '@') // "@NYG": saves a few pixels per line on a phone
@@ -20,13 +22,13 @@ const gameText = (p) => {
   if (p.game_status === 'in') return `Live ${opp}`
   return `${p.kickoff_time ? `${kickoffCompact(p.kickoff_time)} ` : ''}${opp}`
 }
-const ptsText = (p) => (p.game_status === 'in' || p.game_status === 'post' || Number(p.points) !== 0 ? fmtPts(p.points) : '—')
+export const ptsText = (p) => (p.game_status === 'in' || p.game_status === 'post' || Number(p.points) !== 0 ? fmtPts(p.points) : '—')
 
 // red = bye, yellow = injury designation, none = IR, gray = bench (see rowShade)
-const EDGES = { left: { out: 'border-l-4 border-l-out', gold: 'border-l-4 border-l-gold' }, right: { out: 'border-r-4 border-r-out', gold: 'border-r-4 border-r-gold' } }
+const EDGES = { left: { alive: 'border-l-4 border-l-alive', out: 'border-l-4 border-l-out', gold: 'border-l-4 border-l-gold' }, right: { alive: 'border-r-4 border-r-alive', out: 'border-r-4 border-r-out', gold: 'border-r-4 border-r-gold' } }
 
 /** One side of a Yahoo-style row: player on the outside, points next to the slot column. Every line is clipped so nothing can push the columns out of line. */
-function Side({ p, right, bench, onPoints, emptyText = 'Empty' }) {
+function Side({ p, right, bench, onPoints, live, emptyText = 'Empty' }) {
   if (!p) return <div className={`flex min-w-0 items-center px-2 py-2 text-xs text-muted/70 ${bench ? 'bg-slate-200/60' : ''} ${right ? 'justify-end' : ''}`}>{emptyText}</div>
   const info = (
     <div className={`min-w-0 flex-1 ${right ? 'text-right' : ''}`}>
@@ -40,7 +42,7 @@ function Side({ p, right, bench, onPoints, emptyText = 'Empty' }) {
         <span className="shrink-0">{p.nfl_team ?? 'FA'}–{p.position}</span>
         <StatusPills status={p.injury_status} note={p.injury_note} bye={p.on_bye} className="shrink-0 !px-1.5" />
       </div>
-      <div className="truncate text-[11px] text-muted sm:text-xs">{gameText(p)}</div>
+      <div className="truncate text-[11px] text-muted sm:text-xs"><GameLine player={p} live={live?.get(p.nfl_team)} text={gameText(p)} right={right} /></div>
     </div>
   )
   const shown = ptsText(p)
@@ -50,7 +52,7 @@ function Side({ p, right, bench, onPoints, emptyText = 'Empty' }) {
     ? <span className={ptsCls}>{shown}</span>
     : <button type="button" onClick={() => onPoints(p)} title="See the scoring breakdown" aria-label={`${p.full_name}: ${shown} points, see breakdown`}
         className={`${ptsCls} underline decoration-dotted decoration-muted/60 underline-offset-4 hover:text-brand-dark`}>{shown}</button>
-  const shade = rowShade(p, bench)
+  const shade = rowShade(p, bench, live?.has(p.nfl_team) || p.game_status === 'in')
   return (
     <div className={`flex min-w-0 items-center gap-1 px-1.5 py-1.5 sm:gap-2 sm:px-3 sm:py-2 ${shade.bg} ${shade.edge ? EDGES[right ? 'right' : 'left'][shade.edge] : ''}`}>
       {right ? <>{pts}{info}</> : <>{info}{pts}</>}
@@ -58,12 +60,12 @@ function Side({ p, right, bench, onPoints, emptyText = 'Empty' }) {
   )
 }
 
-function Row({ slot, home, away, bench, onPoints, emptyText }) {
+function Row({ slot, home, away, bench, onPoints, emptyText, live }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_2.25rem_minmax(0,1fr)] border-b border-rule last:border-b-0 sm:grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)]">
-      <Side p={home} emptyText={emptyText} bench={bench} onPoints={onPoints} />
+      <Side p={home} live={live} emptyText={emptyText} bench={bench} onPoints={onPoints} />
       <div className={`flex items-center justify-center border-x border-rule font-display text-sm ${bench ? 'bg-slate-200 text-slate-600' : 'bg-brand-soft text-brand-dark'}`}>{slot}</div>
-      <Side p={away} emptyText={emptyText} right bench={bench} onPoints={onPoints} />
+      <Side p={away} live={live} emptyText={emptyText} right bench={bench} onPoints={onPoints} />
     </div>
   )
 }
@@ -81,14 +83,7 @@ export default function MatchupTab() {
   const [views, setViews] = useState(null)
   const [error, setError] = useState('')
   const [breakdown, setBreakdown] = useState(null) // the player whose scoring log is open
-  const pointsOnly = !!league.once_enabled && !league.once_head_to_head
-  const [totals, setTotals] = useState([])
-  useEffect(() => {
-    if (!pointsOnly) return
-    supabase.from('v_points_standings').select('team_id, points_for').eq('league_id', league.id).eq('season', season)
-      .then(({ data }) => setTotals(data ?? []))
-  }, [pointsOnly, league.id, season])
-
+  const live = useLive(season, week)
   useEffect(() => {
     supabase.rpc('current_nfl_week', { p_season: league.current_season }).then(({ data }) => {
       const w = Number(data) || 1
@@ -104,14 +99,14 @@ export default function MatchupTab() {
         supabase.from('v_matchup_results').select('*').eq('league_id', league.id).eq('season', season).eq('week', week),
         supabase.from('v_standings').select('*').eq('league_id', league.id).eq('season', season),
       ])
-      const list = unwrap(g).filter((m) => !pointsOnly || m.bracket) // points leagues only play head-to-head in the playoffs
+      const list = unwrap(g)
       setStandings(st.data ?? [])
       setGames(list)
       setPick((p) => (p && list.some((x) => x.matchup_id === p) ? p
         : (list.find((x) => myTeam && (x.home_team_id === myTeam.id || x.away_team_id === myTeam.id)) ?? list[0])?.matchup_id ?? null))
       setError('')
     } catch (e) { setError(e.message); setGames([]) }
-  }, [league.id, season, week, myTeam?.id, pointsOnly])
+  }, [league.id, season, week, myTeam?.id])
 
   useEffect(() => { setGames(null); setViews(null); loadGames() }, [loadGames])
 
@@ -134,18 +129,13 @@ export default function MatchupTab() {
 
   // rank + record for every team, same order as the Standings tab
   const info = useMemo(() => {
-    if (pointsOnly) {
-      const pf = new Map(totals.map((s) => [s.team_id, Number(s.points_for)]))
-      return new Map([...teams].sort((a, b) => (pf.get(b.id) ?? 0) - (pf.get(a.id) ?? 0) || a.name.localeCompare(b.name))
-        .map((t, i) => [t.id, { rank: i + 1, record: `${fmtPts(pf.get(t.id) ?? 0)} season` }]))
-    }
     const by = new Map(standings.map((s) => [s.team_id, s]))
     const ranked = teams.map((t) => {
       const s = by.get(t.id)
       return { t, s, w: s?.wins ?? 0, l: s?.losses ?? 0, ti: s?.ties ?? 0, pf: Number(s?.points_for ?? 0) }
     }).sort((a, b) => b.w - a.w || b.ti - a.ti || a.l - b.l || b.pf - a.pf || a.t.name.localeCompare(b.t.name))
     return new Map(ranked.map((x, i) => [x.t.id, { rank: i + 1, record: recordText(x.s) }]))
-  }, [teams, standings, totals, pointsOnly])
+  }, [teams, standings])
 
   if (games === null || week === null) return <Spinner />
   const teamOf = (id) => teams.find((t) => t.id === id)
@@ -227,7 +217,7 @@ export default function MatchupTab() {
         </div>
 
         {games.length === 0 ? (
-          <Empty>No games scheduled for week {week}{week > 14 ? ' yet. Playoff games appear once the commissioner builds the playoffs.' : pointsOnly ? '. This league plays for total points; see the Standings tab.' : '.'}</Empty>
+          <Empty>No games scheduled for week {week}{week > 14 ? ' yet. Playoff games appear once the commissioner builds the playoffs.' : '.'}</Empty>
         ) : view === 'all' ? (
           <ul className="space-y-3">
             {games.map((g) => {
@@ -283,12 +273,12 @@ export default function MatchupTab() {
                   <div />
                   <div className="truncate px-3 py-1.5 text-right">{nameOf(game.away_team_id)}</div>
                 </div>
-                {starters.map((r, i) => <Row key={i} slot={r.slot} home={r.home} away={r.away} emptyText={league.once_enabled ? 'Hidden / empty' : 'Empty'} onPoints={setBreakdown} />)}
+                {starters.map((r, i) => <Row key={i} slot={r.slot} home={r.home} away={r.away} emptyText={league.once_enabled ? 'Hidden / empty' : 'Empty'} onPoints={setBreakdown} live={live} />)}
                 {bench.length > 0 && (
                   <>
                     <div className="border-y border-rule bg-slate-200 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">Bench</div>
                     {bench.map((r, i) => (
-                      <Row key={i} slot={r.home?.slot === 'IR' || r.away?.slot === 'IR' ? 'IR' : 'BN'} home={r.home} away={r.away} bench onPoints={setBreakdown} />
+                      <Row key={i} slot={r.home?.slot === 'IR' || r.away?.slot === 'IR' ? 'IR' : 'BN'} home={r.home} away={r.away} bench onPoints={setBreakdown} live={live} />
                     ))}
                   </>
                 )}
