@@ -164,6 +164,11 @@ Commissioner tools, Dynasty. Salary cap (default 200), contracts of 1 to 4 seaso
 Offseason: set the next draft order (Playoffs tab), open extensions, close them, Start next season, then build the draft board.
 The app doesn't know who is a rookie, so the offseason draft includes every unsigned player.
 
+## Android app
+The site is installable (manifest, icons, service worker). Build the APK at pwabuilder.com from your live URL, then add the
+assetlinks.json it gives you as public/assetlinks.json. Keep signing.keystore and its passwords somewhere safe and out of GitHub.
+Site updates reach the app automatically; rebuild the APK only to change its name, icon or package settings.
+
 ## Not built yet
 
 - Playoffs, waivers and owner-to-owner trades
