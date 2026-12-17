@@ -437,8 +437,14 @@ export function parseBoxscore(json, knownKickers = {}, positionById = {}) {
     if (!e.two) continue
     const T = teams[e.abbr]
     if (!T) continue
-    const at = e.delta === 8 ? e.text.search(TWO_PT) : 0
-    const seg = e.text.slice(Math.max(at, 0))
+    // When the conversion is folded into a touchdown play, ESPN writes it as "... TD play (QB Pass to WR for Two-Point Conversion)":
+    // the names come BEFORE the phrase "Two-Point Conversion", so use the whole parenthetical, not the text after the phrase
+    // (and not the touchdown scorer, who is outside the parentheses).
+    let seg = e.text
+    if (e.delta === 8) {
+      const paren = [...e.text.matchAll(/\(([^()]*)\)/g)].map((m) => m[1]).find((t) => TWO_PT.test(t))
+      seg = paren ?? e.text.slice(Math.max(e.text.search(TWO_PT), 0))
+    }
     const named = [...T.skill].filter(([, sk]) => sk.name && (
       new RegExp(`\\b${esc(sk.name)}\\b`, 'i').test(seg) || new RegExp(`\\b${esc(lastName(sk.name))}\\b`, 'i').test(seg)))
     const byPass = /\b(pass|reception|catch|caught|from)\b/i.test(seg)
