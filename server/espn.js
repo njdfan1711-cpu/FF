@@ -346,7 +346,14 @@ export function parseBoxscore(json, knownKickers = {}, positionById = {}) {
         const pos = cat.name === 'kicking' ? 'K'
           : (normPos(a.position?.abbreviation) || normPos(positionById[id]) || (cat.name === 'passing' ? 'QB' : ''))
         if (!FANTASY_POSITIONS.has(pos)) {
-          if (!pos && ['rushing', 'receiving'].includes(cat.name)) T.unknown.set(id, a.displayName ?? id)
+          if (!pos && ['rushing', 'receiving'].includes(cat.name)) {
+            // remember what he did, so the warning can tell a lineman's one-yard carry from a real skill player who is missing
+            const u = T.unknown.get(id) ?? { name: a.displayName ?? id, touches: 0, yds: 0, td: 0 }
+            u.touches += num(get(cat.name === 'rushing' ? 'CAR' : 'REC'))
+            u.yds += num(get('YDS'))
+            u.td += num(get('TD'))
+            T.unknown.set(id, u)
+          }
           continue
         }
         if (!players.has(id)) {
@@ -454,9 +461,20 @@ export function parseBoxscore(json, knownKickers = {}, positionById = {}) {
     else warnings.push(`${e.abbr}: a two-point conversion could not be matched to one player (play: "${e.text.replace(/\s+/g, ' ').trim().slice(0, 140)}")`)
   }
 
+  // Players ESPN gives no position for and who are not in our player list. Split into
+  //   - "needs attention": real production (a touchdown or 10+ yards), so he is probably a fantasy player who is missing from the pool
+  //   - "NOTE:" (no action needed): a minimal touch (a lineman's short carry, a defender's catch), which is not worth scoring
+  // Warnings that start with "NOTE:" are shown separately in the app as information, not as problems.
   for (const T of Object.values(teams)) {
-    if (T.unknown.size) {
-      warnings.push(`${T.abbr}: ${T.unknown.size} player(s) skipped because ESPN gives no position for them and they are not in the player list yet (${[...T.unknown.values()].slice(0, 3).join(', ')}). Run "Sync players" (step 1) and pull this week again.`)
+    const line = (u) => `${u.name} (${u.touches} touch${u.touches === 1 ? '' : 'es'}, ${u.yds} yds${u.td ? `, ${u.td} TD` : ''})`
+    const all = [...T.unknown.values()]
+    const real = all.filter((u) => u.td > 0 || u.yds >= 10)
+    const minor = all.filter((u) => !(u.td > 0 || u.yds >= 10))
+    if (real.length) {
+      warnings.push(`${T.abbr}: ${real.length} player(s) have stats that were not counted because they are not in the player list: ${real.map(line).join(', ')}. If you have already run "Load all NFL players", they are probably not on a current NFL roster, so their points for this week are not counted.`)
+    }
+    if (minor.length) {
+      warnings.push(`NOTE: ${T.abbr}: skipped ${minor.map(line).join(', ')}. Minimal stats, most likely a lineman or defender, so nothing to fix.`)
     }
   }
 

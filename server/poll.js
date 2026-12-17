@@ -100,10 +100,14 @@ export async function run(sb, body = {}, now = Date.now()) {
   let rowsChanged = 0
   const errors = []
   const warnings = []
+  const notes = [] // information only (warnings that start with "NOTE:"), nothing to fix
   results.forEach((r, i) => {
     if (r.status === 'fulfilled') {
       rowsChanged += r.value.changed
-      for (const w of r.value.warnings) warnings.push(`game ${needStats[i].id}: ${w}`)
+      for (const w of r.value.warnings) {
+        if (w.startsWith('NOTE: ')) notes.push(`game ${needStats[i].id}: ${w.slice(6)}`)
+        else warnings.push(`game ${needStats[i].id}: ${w}`)
+      }
     } else {
       errors.push(`game ${needStats[i].id}: ${r.reason?.message || r.reason}`)
     }
@@ -128,6 +132,7 @@ export async function run(sb, body = {}, now = Date.now()) {
     statRowsChanged: rowsChanged,
     errors,
     warnings,
+    notes,
   }
 }
 
