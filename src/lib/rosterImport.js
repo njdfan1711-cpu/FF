@@ -36,6 +36,9 @@ export const normPosition = (p) => {
   const u = String(p ?? '').trim().toUpperCase().replace(/[^A-Z/]/g, '')
   if (['DST', 'D/ST', 'D', 'DEFENSE'].includes(u)) return 'DEF'
   if (u === 'PK') return 'K'
+  if (['DE', 'DT', 'NT', 'DL'].includes(u)) return 'DL'
+  if (['OLB', 'ILB', 'MLB', 'LB'].includes(u)) return 'LB'
+  if (['CB', 'S', 'FS', 'SS', 'DB'].includes(u)) return 'DB'
   return ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'].includes(u) ? u : ''
 }
 

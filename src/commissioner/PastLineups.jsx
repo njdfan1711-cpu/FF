@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
 import { ActionStatus, Badge, Button, Card, Empty, Field, Notice, Select, Spinner, Stack, TextInput, useAction, useLeague } from '../ui'
-import { SLOT_ORDER, eligibleSlots, fmtPts, isStarter } from '../lib/lineup'
+import { SLOT_ORDER, eligibleSlots, fmtPts, isStarter, positionsFor } from '../lib/lineup'
 
 /** Commissioner: change who started for any team in any week. Scores and standings follow automatically. */
 export default function PastLineups() {
@@ -60,7 +60,7 @@ export default function PastLineups() {
     if (term.length < 2) return
     search.run(async () => {
       setFound(unwrap(await supabase.from('players').select('id, full_name, position, nfl_team')
-        .in('position', ['QB', 'RB', 'WR', 'TE', 'K', 'DEF']).ilike('full_name', `%${term}%`).order('full_name').limit(10)))
+        .in('position', positionsFor(league)).ilike('full_name', `%${term}%`).order('full_name').limit(10)))
     }, '')
   }
 

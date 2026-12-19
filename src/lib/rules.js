@@ -14,8 +14,14 @@ export const DEFAULT_SCORING = {
   fg: 3, fg_yd: 0, fg_bonus_40: 0, fg_bonus_50: 0, fg_miss: -1, xp: 1, xp_miss: 0, two_pt: 0,
   bonus_pass_300: 0, bonus_rush_100: 0, bonus_rec_100: 0,
   def_sack: 1, def_int: 2, def_fum_rec: 2, def_safety: 2, def_td: 6, st_td: 6, def_blocked_kick: 2,
+  idp_solo: 0, idp_ast: 0, idp_tfl: 0, idp_sack: 0, idp_qb_hit: 0, idp_pd: 0, idp_int: 0, idp_int_yd: 0, idp_fum_rec: 0, idp_td: 0,
   def_pa_tiers: DEFAULT_PA_TIERS,
   def_ya_tiers: [],
+}
+
+/** Suggested values for leagues that turn on IDP (individual defensive players). The commissioner can change every one. */
+export const IDP_STARTER_VALUES = {
+  idp_solo: 1, idp_ast: 0.5, idp_tfl: 1, idp_sack: 3, idp_qb_hit: 0.5, idp_pd: 1, idp_int: 3, idp_int_yd: 0, idp_fum_rec: 2, idp_td: 6,
 }
 
 /** The plain-number settings (everything except the tier tables). */
@@ -65,6 +71,18 @@ export const SCORING_GROUPS = [
     { key: 'st_td', label: 'Special teams touchdown' },
     { key: 'def_blocked_kick', label: 'Blocked kick' },
   ] },
+  { title: 'Individual defensive players (IDP)', idp: true, fields: [
+    { key: 'idp_solo', label: 'Solo tackle' },
+    { key: 'idp_ast', label: 'Assisted tackle' },
+    { key: 'idp_tfl', label: 'Tackle for loss' },
+    { key: 'idp_sack', label: 'Sack' },
+    { key: 'idp_qb_hit', label: 'QB hit' },
+    { key: 'idp_pd', label: 'Pass defensed' },
+    { key: 'idp_int', label: 'Interception' },
+    { key: 'idp_int_yd', label: 'Interception return, per yard', perYard: true },
+    { key: 'idp_fum_rec', label: 'Fumble recovery' },
+    { key: 'idp_td', label: 'Defensive touchdown' },
+  ] },
   { title: 'Fumbles', fields: [
     { key: 'fum_lost', label: 'Fumble lost' },
   ] },
@@ -76,6 +94,8 @@ export const SCORING_GROUPS = [
 ]
 
 export const SAMPLE_GAMES = [
+  { name: 'LB: 6 solo, 2 assisted, 1 tackle for loss, 1 sack, 1 pass defensed', idp: true,
+    s: { idp_solo: 6, idp_ast: 2, idp_tfl: 1, idp_sacks: 1, idp_pd: 1 } },
   { name: 'QB: 312 yds, 3 TD, 1 INT, 3 sacked, 18 rush yds',
     s: { pass_yds: 312, pass_td: 3, pass_int: 1, pass_sacked: 3, rush_yds: 18 } },
   { name: 'RB: 22 carries, 104 rush yds, 1 TD, 4 rec for 30 yds',
@@ -124,7 +144,10 @@ export function calcPoints(s, sc) {
     (x('fg_att') - x('fg_made')) * g('fg_miss') + x('xp_made') * g('xp') + Math.max(x('xp_att') - x('xp_made'), 0) * g('xp_miss') +
     x('def_sacks') * g('def_sack') + x('def_int') * g('def_int') + x('def_fum_rec') * g('def_fum_rec') +
     x('def_safeties') * g('def_safety') + x('def_tds') * g('def_td') + x('st_tds') * g('st_td') +
-    x('def_blocked_kicks') * g('def_blocked_kick')
+    x('def_blocked_kicks') * g('def_blocked_kick') +
+    x('idp_solo') * g('idp_solo') + x('idp_ast') * g('idp_ast') + x('idp_tfl') * g('idp_tfl') + x('idp_sacks') * g('idp_sack') +
+    x('idp_qb_hits') * g('idp_qb_hit') + x('idp_pd') * g('idp_pd') + x('idp_int') * g('idp_int') + x('idp_int_yds') * g('idp_int_yd') +
+    x('idp_fum_rec') * g('idp_fum_rec') + x('idp_td') * g('idp_td')
   if (x('pass_yds') >= 300) p += g('bonus_pass_300')
   if (x('rush_yds') >= 100) p += g('bonus_rush_100')
   if (x('rec_yds') >= 100) p += g('bonus_rec_100')
@@ -183,6 +206,16 @@ export function scoreLines(s, sc) {
   add('Defensive touchdowns', x('def_tds'), g('def_td'))
   add('Special teams touchdowns', x('st_tds'), g('st_td'))
   add('Blocked kicks', x('def_blocked_kicks'), g('def_blocked_kick'))
+  add('Solo tackles', x('idp_solo'), g('idp_solo'))
+  add('Assisted tackles', x('idp_ast'), g('idp_ast'))
+  add('Tackles for loss', x('idp_tfl'), g('idp_tfl'))
+  add('Sacks', x('idp_sacks'), g('idp_sack'))
+  add('QB hits', x('idp_qb_hits'), g('idp_qb_hit'))
+  add('Passes defensed', x('idp_pd'), g('idp_pd'))
+  add('Interceptions', x('idp_int'), g('idp_int'))
+  add('Interception return yards', x('idp_int_yds'), g('idp_int_yd'))
+  add('Fumble recoveries', x('idp_fum_rec'), g('idp_fum_rec'))
+  add('Defensive touchdowns', x('idp_td'), g('idp_td'))
   if (s.def_pts_allowed !== undefined && s.def_pts_allowed !== null) {
     const pts = tierPoints(s.def_pts_allowed, sc.def_pa_tiers ?? DEFAULT_PA_TIERS)
     if (pts) lines.push({ label: `${s.def_pts_allowed} points allowed`, count: null, rate: null, pts })
@@ -250,10 +283,12 @@ export function costTable(L) {
   return { keeps, rows }
 }
 
-export const SLOT_KEYS = ['QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DEF', 'BN', 'IR']
+export const SLOT_KEYS = ['QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DEF', 'DL', 'LB', 'DB', 'DFLEX', 'BN', 'IR']
+export const IDP_SLOT_KEYS = ['DL', 'LB', 'DB', 'DFLEX']
 export const SLOT_LABELS = {
   QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver', TE: 'Tight end',
   FLEX: 'Flex (RB / WR / TE)', K: 'Kicker', DEF: 'Team defense', BN: 'Bench', IR: 'Injured reserve',
+  DL: 'Defensive line', LB: 'Linebacker', DB: 'Defensive back', DFLEX: 'IDP flex (DL / LB / DB)',
 }
 
 export const toNum = (s, fallback = null) => {
@@ -271,3 +306,10 @@ export const toLocalInput = (iso) => {
 
 export const fmtTime = (iso) =>
   new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+
+/** "2 days", "1 day", "6 hours": how long a trade can wait for an answer (the league stores it in hours). */
+export function tradeWindowText(hours) {
+  const h = Number(hours) || 48
+  if (h % 24 === 0) return `${h / 24} ${h / 24 === 1 ? 'day' : 'days'}`
+  return `${h} ${h === 1 ? 'hour' : 'hours'}`
+}

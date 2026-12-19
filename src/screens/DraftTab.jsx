@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Pencil, X } from 'lucide-react'
 import { supabase, unwrap } from '../lib/supabase'
 import PlayerLink from '../components/PlayerLink'
+import AuctionPanel from '../components/AuctionPanel'
+import { positionsFor } from '../lib/lineup'
+import OfflineDraftEntry from '../components/OfflineDraftEntry'
 import { ActionStatus, Badge, Button, Card, Empty, Notice, Select, Spinner, Stack, TextInput, useAction, useLeague } from '../ui'
 
-const POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF']
-const POS_TONE = { QB: 'brand', RB: 'alive', WR: 'gold', TE: 'out', K: 'neutral', DEF: 'neutral' }
+const POS_TONE = { QB: 'brand', RB: 'alive', WR: 'gold', TE: 'out', K: 'neutral', DEF: 'neutral', DL: 'neutral', LB: 'neutral', DB: 'neutral' }
 
 const LAYOUT_KEY = 'ff-draft-layout-v1'
 const SECTION_IDS = ['board', 'myteam', 'available', 'queue', 'recent']
@@ -22,7 +24,7 @@ function loadLayout() {
 }
 
 /** Commissioner picker for replacing a pick that was made by mistake. */
-function PickEditor({ leagueId, season, pick, teamName, busy, onChoose, onClose }) {
+function PickEditor({ leagueId, season, pick, teamName, busy, onChoose, onClose, positions }) {
   const [q, setQ] = useState('')
   const [pos, setPos] = useState('')
   const [list, setList] = useState(null)
@@ -59,7 +61,7 @@ function PickEditor({ leagueId, season, pick, teamName, busy, onChoose, onClose 
         <TextInput aria-label="Search players" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} className="!w-auto min-w-0 flex-1" />
         <Select aria-label="Position" value={pos} onChange={(e) => setPos(e.target.value)} className="!w-auto">
           <option value="">All positions</option>
-          {POSITIONS.map((p) => <option key={p} value={p}>{p}</option>)}
+          {positions.map((p) => <option key={p} value={p}>{p}</option>)}
         </Select>
       </div>
       {list === null ? <Spinner /> : list.length === 0 ? <Empty>No players found.</Empty> : (
@@ -98,6 +100,7 @@ export default function DraftTab() {
   const offsetRef = useRef(0) // how far this device's clock is from the server's (ms)
   const [error, setError] = useState('')
   const act = useAction()
+  const mode = league.draft_mode ?? 'live' // live, offline or auction
   const [layout, setLayout] = useState(loadLayout)
   const [dragId, setDragId] = useState(null)
   const [editing, setEditing] = useState(null)
@@ -128,7 +131,7 @@ export default function DraftTab() {
       const [st, pk, od, qu] = await Promise.all([
         supabase.from('draft_state').select('*').eq('league_id', league.id).eq('season', season).maybeSingle(),
         supabase.from('draft_picks')
-          .select('id, round, pick_in_round, overall, team_id, original_team_id, player_id, is_keeper, players(full_name, position, nfl_team)')
+          .select('id, round, pick_in_round, overall, team_id, original_team_id, player_id, is_keeper, price, players(full_name, position, nfl_team)')
           .eq('league_id', league.id).eq('season', season).order('round').order('pick_in_round'),
         supabase.from('draft_order').select('team_id, position').eq('league_id', league.id).eq('season', season).order('position'),
         myTeam
@@ -223,7 +226,7 @@ export default function DraftTab() {
   if (!season || picks === null || state === undefined) return <Spinner />
 
   const status = state?.status ?? 'not_started'
-  const secs = league.draft_pick_seconds
+  const secs = mode === 'live' ? league.draft_pick_seconds : 0
   const cur = derived.current
   const live = status === 'in_progress'
   let remaining = null
@@ -231,8 +234,8 @@ export default function DraftTab() {
     if (status === 'paused') remaining = Number(state.paused_remaining ?? secs)
     else if (live && state.pick_started_at) remaining = secs - (now + offsetRef.current - new Date(state.pick_started_at).getTime()) / 1000
   }
-  const myTurn = !!(cur && myTeam && cur.team_id === myTeam.id)
-  const canPick = live && cur && (myTurn || isCommissioner)
+  const myTurn = mode === 'live' && !!(cur && myTeam && cur.team_id === myTeam.id)
+  const canPick = live && cur && (mode === 'live' ? (myTurn || isCommissioner) : mode === 'offline' ? isCommissioner : false)
   const queuedIds = new Set(queue.map((x) => x.player_id))
 
   const rpc = (name, args, msg) => act.run(async () => {
@@ -395,7 +398,7 @@ export default function DraftTab() {
                       <>
                         <div className="line-clamp-1 font-medium text-ink">{p.players.full_name}</div>
                         <div className="text-[10px] text-muted">
-                          {p.players.position} · {p.players.nfl_team ?? 'FA'}{p.is_keeper ? ' · K' : ''}
+                          {p.players.position} · {p.players.nfl_team ?? 'FA'}{p.is_keeper ? ' · K' : ''}{p.price != null ? ` · $${p.price}` : ''}
                         </div>
                       </>
                     ) : p?.overall ? (
@@ -420,7 +423,7 @@ export default function DraftTab() {
         <TextInput aria-label="Search players" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} className="!w-auto min-w-0 flex-1" />
         <Select aria-label="Position" value={pos} onChange={(e) => setPos(e.target.value)} className="!w-auto">
           <option value="">All positions</option>
-          {POSITIONS.map((p) => <option key={p} value={p}>{p}</option>)}
+          {positionsFor(league).map((p) => <option key={p} value={p}>{p}</option>)}
         </Select>
       </div>
       {avail === null ? <Spinner /> : avail.length === 0 ? (
@@ -478,7 +481,7 @@ export default function DraftTab() {
           <div className="min-w-0">
             <span className="mr-2 text-xs text-muted">#{p.overall}</span>
             <span className="font-medium text-ink">{p.players?.full_name}</span>
-            <span className="ml-2 text-xs text-muted">{p.players?.position} · {p.players?.nfl_team ?? 'FA'}</span>
+            <span className="ml-2 text-xs text-muted">{p.players?.position} · {p.players?.nfl_team ?? 'FA'}{p.price != null ? ` · $${p.price}` : ''}</span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <span className="truncate text-xs text-muted">{teamName(p.team_id)}</span>
@@ -497,7 +500,7 @@ export default function DraftTab() {
   const myPicks = (picks ?? [])
     .filter((p) => p.team_id === teamView && p.player_id && p.players)
     .sort((a, b) => a.round - b.round || a.pick_in_round - b.pick_in_round)
-  const posCount = Object.fromEntries(POSITIONS.map((x) => [x, myPicks.filter((p) => p.players.position === x).length]))
+  const posCount = Object.fromEntries(positionsFor(league).map((x) => [x, myPicks.filter((p) => p.players.position === x).length]))
   const slotsCfg = league.roster_slots ?? {}
   const myTeamBody = (
     <>
@@ -507,7 +510,7 @@ export default function DraftTab() {
         </Select>
       )}
       <div className="mb-3 flex flex-wrap gap-2" aria-label="Players by position">
-        {POSITIONS.map((x) => (
+        {positionsFor(league).map((x) => (
           <span key={x} title={Number(slotsCfg[x]) ? `${slotsCfg[x]} starting spot${Number(slotsCfg[x]) === 1 ? '' : 's'}` : undefined}
             className={`rounded-full border px-3 py-1 text-sm ${posCount[x] ? 'border-brand bg-brand-soft font-medium text-brand-dark' : 'border-line text-muted'}`}>
             {x}: <span className="tabular-nums">{posCount[x]}</span>
@@ -517,7 +520,7 @@ export default function DraftTab() {
       </div>
       {myPicks.length === 0 ? <Empty>No players yet. Draft or keep a player and he shows up here.</Empty> : (
         <ul className="divide-y divide-line">
-          {POSITIONS.filter((x) => posCount[x] > 0).flatMap((x) => [
+          {positionsFor(league).filter((x) => posCount[x] > 0).flatMap((x) => [
             <li key={`h-${x}`} className="pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-muted">{x}</li>,
             ...myPicks.filter((p) => p.players.position === x).map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-2 py-2 text-sm">
@@ -526,7 +529,7 @@ export default function DraftTab() {
                   <span className="ml-2 text-xs font-normal text-muted">{p.players.nfl_team ?? 'FA'}</span>
                 </span>
                 <span className="shrink-0 text-xs text-muted">
-                  {p.is_keeper ? <Badge tone="gold">Keeper · Rd {p.round}</Badge> : <>Rd {p.round}{p.overall ? ` · #${p.overall}` : ''}</>}
+                  {p.is_keeper ? <Badge tone="gold">Keeper · Rd {p.round}</Badge> : <>{p.price != null ? `$${p.price}` : `Rd ${p.round}${p.overall ? ` · #${p.overall}` : ''}`}</>}
                 </span>
               </li>
             )),
@@ -540,9 +543,9 @@ export default function DraftTab() {
     board: derived.hasBoard && frame('board', 'Draft board',
       `Keepers are highlighted. The pick on the clock has a blue border.${isCommissioner ? ' Click a made pick to change it.' : ''}`, boardBody),
     myteam: derived.hasBoard && frame('myteam', 'My team', 'Picks so far, by position. Keepers are included.', myTeamBody),
-    available: derived.hasBoard && status !== 'complete' && frame('available', 'Available players',
+    available: derived.hasBoard && mode !== 'auction' && status !== 'complete' && !(mode === 'offline' && !isCommissioner) && frame('available', 'Available players',
       canPick ? (myTurn ? 'Pick a player for your team.' : 'You are picking for the team on the clock.') : 'Browse and queue players.', availBody),
-    queue: derived.hasBoard && myTeam && status !== 'complete' && frame('queue', 'My queue',
+    queue: derived.hasBoard && mode === 'live' && myTeam && status !== 'complete' && frame('queue', 'My queue',
       'If your clock runs out, the first available player here is picked for you.', queueBody),
     recent: derived.done.length > 0 && frame('recent', 'Recent picks', null, recentBody),
   }
@@ -554,7 +557,7 @@ export default function DraftTab() {
 
       <Card
         title="Draft room"
-        subtitle={`${season} season · ${derived.rounds} rounds · ${secs > 0 ? `${secs}s pick clock` : 'no pick clock'}`}
+        subtitle={`${season} season · ${derived.rounds} ${mode === 'auction' ? 'roster spots' : 'rounds'} · ${mode === 'auction' ? `$${league.auction_budget} budgets` : mode === 'offline' ? 'offline draft' : secs > 0 ? `${secs}s pick clock` : 'no pick clock'}`}
         action={
           <div className="flex items-center gap-2">
             {statusBadge}
@@ -576,19 +579,21 @@ export default function DraftTab() {
               ? 'No draft board yet. Set the draft order and build the board under Commissioner tools → Draft order.'
               : 'The commissioner has not built the draft board yet.'}
           </Empty>
-        ) : status === 'complete' ? (
+        ) : status === 'complete' && mode !== 'auction' ? (
           <Notice tone="success">The draft is complete.</Notice>
         ) : status === 'not_started' ? (
           <p className="text-sm text-muted">
             The draft has not started.{' '}
             {isCommissioner && derived.current ? `First pick: ${teamName(derived.current.team_id)}.` : ''}
           </p>
+        ) : mode === 'auction' ? (
+          <AuctionPanel season={season} status={status} getNow={() => Date.now() + offsetRef.current} onChange={() => { loadMain(); loadAvail() }} />
         ) : cur ? (
           <div className={`rounded-xl border p-4 ${myTurn ? 'border-brand bg-brand-soft' : 'border-line bg-mist'}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-xs uppercase tracking-wide text-muted">
-                  On the clock · Round {cur.round}, pick {cur.pick_in_round} (#{cur.overall} overall)
+                  {mode === 'offline' ? 'Next pick' : 'On the clock'} · Round {cur.round}, pick {cur.pick_in_round} (#{cur.overall} overall)
                 </div>
                 <div className="font-display text-2xl tracking-wide text-ink">{teamName(cur.team_id)}</div>
                 {myTurn && <div className="text-sm font-medium text-brand-dark">It is your pick.</div>}
@@ -611,12 +616,12 @@ export default function DraftTab() {
               <Button small disabled={act.busy} onClick={() => rpc('start_draft', {}, 'Draft started')}>Start draft</Button>
             )}
             {status === 'in_progress' && (
-              <Button small variant="secondary" disabled={act.busy} onClick={() => rpc('pause_draft', {}, 'Draft paused')}>Pause</Button>
+              <Button small variant="secondary" disabled={act.busy} onClick={() => rpc(mode === 'auction' ? 'auction_pause' : 'pause_draft', {}, 'Draft paused')}>Pause</Button>
             )}
             {status === 'paused' && (
-              <Button small disabled={act.busy} onClick={() => rpc('resume_draft', {}, 'Draft resumed')}>Resume</Button>
+              <Button small disabled={act.busy} onClick={() => rpc(mode === 'auction' ? 'auction_resume' : 'resume_draft', {}, 'Draft resumed')}>Resume</Button>
             )}
-            {live && (
+            {live && mode === 'live' && (
               <Button small variant="secondary" disabled={act.busy} onClick={() => rpc('auto_pick_now', {}, 'Auto-pick made')}>
                 Auto-pick now
               </Button>
@@ -644,6 +649,13 @@ export default function DraftTab() {
         )}
       </Card>
 
+      {mode === 'offline' && isCommissioner && derived.hasBoard && status !== 'complete' && status !== 'paused' && (
+        <OfflineDraftEntry season={season} nextPick={derived.current} onDone={async () => { await loadMain(); await loadAvail() }} />
+      )}
+      {mode === 'offline' && !isCommissioner && derived.hasBoard && status !== 'complete' && (
+        <Notice tone="info">This draft is held offline. The commissioner enters each pick, and the board updates here.</Notice>
+      )}
+
       {editing && canEditPick(editing) && (
         <PickEditor
           leagueId={league.id}
@@ -652,6 +664,7 @@ export default function DraftTab() {
           teamName={teamName(editing.team_id)}
           busy={act.busy}
           onChoose={changePick}
+          positions={positionsFor(league)}
           onClose={() => setEditing(null)}
         />
       )}

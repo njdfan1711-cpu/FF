@@ -1,12 +1,17 @@
-export const STARTER_SLOTS = ['QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DEF']
+export const STARTER_SLOTS = ['QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DEF', 'DL', 'LB', 'DB', 'DFLEX']
+export const BASE_POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF']
+export const IDP_POSITIONS = ['DL', 'LB', 'DB']
+/** The positions a league uses: IDP positions only when the commissioner turned IDP on. */
+export const positionsFor = (league) => (league?.idp_enabled ? [...BASE_POSITIONS, ...IDP_POSITIONS] : BASE_POSITIONS)
 export const SLOT_ORDER = [...STARTER_SLOTS, 'BN', 'IR']
-export const SLOT_LABEL = { BN: 'Bench', IR: 'IR' }
+export const SLOT_LABEL = { BN: 'Bench', IR: 'IR', DFLEX: 'IDP' }
 
 /** Slots a player of this position may be placed in. */
 export function eligibleSlots(position, irEnabled = false) {
   const s = []
-  if (STARTER_SLOTS.includes(position) && position !== 'FLEX') s.push(position)
+  if (STARTER_SLOTS.includes(position) && position !== 'FLEX' && position !== 'DFLEX') s.push(position)
   if (['RB', 'WR', 'TE'].includes(position)) s.push('FLEX')
+  if (IDP_POSITIONS.includes(position)) s.push('DFLEX')
   s.push('BN')
   if (irEnabled) s.push('IR')
   return s

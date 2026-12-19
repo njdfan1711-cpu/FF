@@ -23,13 +23,17 @@ database/13_trades.sql                           trades (players and picks) with
 database/14_weekly_schedule.sql                  weekly rollover job (run LAST, once, like 02)
 database/15_player_stats_and_open_claims.sql     player game logs, All/Available/Stats list, free adds after the weekly bid run
 database/16_ir_toggle_missed_xp_injuries_past_lineups.sql   IR on/off switch, missed extra points, injury and bye flags, Players search, past-lineup edits
-database/17_trade_expiry_and_alerts.sql   trades expire after 2 days, alerts for trades waiting on a GM
+database/17_trade_expiry_and_alerts.sql   trades expire automatically (2 days by default, see 25), alerts for trades waiting on a GM
 database/18_counter_offers_and_player_profile.sql   trade counter-offers, player bye week and owner header, player news cache
 database/19_two_point_conversions.sql   two-point conversion scoring item
 database/20_completions_and_returns.sql   completions, incomplete passes, kickoff and punt return yards
 database/21_import_rosters.sql   commissioner roster import from a CSV
 database/22_guillotine_mode.sql   optional guillotine league mode
 database/24_dynasty.sql         optional Dynasty mode (run after 23)
+database/25_playoff_and_trade_settings.sql   customizable playoffs (1 or 2 brackets, 2 to 8 teams each) and a customizable trade deadline
+database/26_draft_modes.sql   offline drafts and auction drafts
+database/27_dynasty_options.sql   dynasty salary scales, minimum contract length and salary, rookie-only offseason drafts, franchise tags
+database/28_idp.sql   IDP: defensive players (DL, LB, DB), their stats and scoring, and the DL / LB / DB / IDP flex lineup slots
 database/23_start_em_once.sql  optional Start 'em once mode (run after 22)
 database/02_cron_and_realtime.sql                the 30-second stats schedule and draft pick clock (run LAST)
 ```
@@ -105,12 +109,15 @@ a **My team** section (picks by position with counters, keepers included; you ca
 
 ## Playoffs (Playoffs tab)
 
-Needs exactly 12 teams. After the regular season: **Build playoffs** (commissioner). Championship bracket = finishers 1 to 6 (top 2 get a bye);
-consolation bracket = finishers 7 to 12 (7th and 8th get a bye and meet the winners of 9v12 and 10v11). Each bracket is re-seeded every round
-(best remaining seed plays the worst). Games are NFL weeks 15, 16 and 17 (the regular season is weeks 1 to 14). When a round is final, press **Advance to next round**.
-A tie goes to the better regular-season seed. Standings count regular-season games only.
-The consolation winner picks 1st next year. **Use as the next draft order** fills the Draft order screen: consolation bracket first (winner, runner-up,
-semifinal losers, round-1 losers), then the championship bracket (round-1 losers first, champion last). You can still edit the order afterward.
+Commissioner tools > **Playoffs & trades** sets the format: one championship bracket or two (consolation on or off), and 2 to 8 teams in each. The default is
+two brackets of 6, where the top 2 seeds in each get a bye. When a bracket is not a power of 2 the top seeds get byes (3 teams: seed 1 has a bye; 5 teams: seeds 1 to 3).
+Teams that miss both brackets do not play. The championship is always NFL week 17 and earlier rounds are the weeks before it (3 rounds play weeks 15 to 17, 2 rounds
+play weeks 16 and 17). After the regular season: **Build playoffs** (commissioner). Each bracket is re-seeded every round (best remaining seed plays the worst).
+When a round is final, press **Advance to next round**. A tie goes to the better regular-season seed. Standings count regular-season games only.
+If you change the format after the playoffs were built, press **Rebuild playoffs**.
+With a consolation bracket, its winner picks 1st next year. **Use as the next draft order** fills the Draft order screen: consolation bracket first (winner, runner-up,
+and so on), then teams that missed the playoffs (worse finish first), then the championship bracket (champion last). You can still edit the order afterward.
+The trade deadline (how long a GM has to answer, and the commissioner to approve) is set on the same screen, 2 days by default.
 
 ## Team and Matchup
 
@@ -159,10 +166,33 @@ Commissioner tools, Format. No draft or rosters: GMs fill the starting slots eac
 Formats: season points (default, then the usual playoffs), head-to-head, or guillotine.
 The format can't move between Standard and Start 'em once after the season's lineups have started playing.
 
+## Draft types
+Commissioner tools, **Draft type**. Pick one before the draft starts (it is locked while a draft is running).
+- **Live draft room** (default): everyone picks in the app, with a pick clock, queue and auto-pick.
+- **Offline draft**: the draft is held in person or on a call. No pick clock and no auto-pick. Only the commissioner can enter picks, either by pasting the
+  results (one player name per line, in pick order) or one at a time from Available players. Picks before a name that is not found are kept, and the box
+  keeps the rest starting at the line to fix. Any made pick can still be changed from the board.
+- **Auction**: every team gets a budget (default 200, minimum bid 1). Teams take turns nominating in the draft order (a full roster is skipped), everyone bids,
+  and the bid clock (default 20 seconds, restarts on each bid) decides the winner. The most a team can bid is its budget left minus the minimum bid for each of its
+  other empty roster spots. A nomination clock (default 45 seconds, 0 for none) puts up the best available player at the minimum bid if a team stalls.
+  The roster spots are the draft rounds. Keepers are not charged against the budget. In a Dynasty league the winning bid becomes the salary.
+  The result is settled by the app the moment a clock hits zero, and by the 10-second timer as a backup. The commissioner can pause, cancel a nomination,
+  undo the last win, or reset the draft.
+
+## IDP (individual defensive players, optional)
+Commissioner tools, **Lineup slots**: turn on IDP. It adds three positions: **DL** (ESPN's DE, DT, NT), **LB** (OLB, ILB, MLB) and **DB** (CB, S). It also adds lineup slots DL, LB, DB and an **IDP flex** (any DL, LB or DB). Leave the slot counts at 0 to skip any of them.
+Then open **Scoring** and tap **Fill in IDP starter values** (solo tackle 1, assist 0.5, tackle for loss 1, sack 3, QB hit 0.5, pass defensed 1, interception 3, fumble recovery 2, defensive touchdown 6, return yards 0), and change whatever you like.
+Every IDP value is 0 until set, and a league that leaves IDP off is unchanged. Run **Load all NFL players** once so the defenders are in your player list, then pull the weeks you want scored (Re-pull every finished week).
+Stats come from ESPN's box score: solo and assisted tackles (assists are total minus solo), tackles for loss, sacks, QB hits, passes defensed, interceptions and return yards, fumble recoveries and defensive touchdowns.
+**Not scored:** forced fumbles, safeties and blocked kicks by a player. ESPN's box score does not report them per player. IDP players come out of the pool when IDP is off, and IDP cannot be turned off while defenders are on rosters.
+
 ## Dynasty (optional)
-Commissioner tools, Dynasty. Salary cap (default 200), contracts of 1 to 4 seasons, dead money (50%), extensions (20% raise), no franchise tag.
+Commissioner tools, Dynasty. Players stay from season to season on salary contracts under a cap.
+- **Cap and contracts:** salary cap (default 200), shortest and longest contract (default 1 to 4 seasons), minimum salary (default 1), dead money (default 50% of the salary stays on the books when a player is dropped), extension raise (default 20%).
+- **Draft salaries:** pay by draft round is a list of percentages of the cap, one list for the startup draft and one for offseason drafts. Rounds past the list cost the minimum salary. In an auction draft the winning bid is the salary.
+- **Rookie-only offseason drafts:** optional. Uses each player's years of experience, which "Load all NFL players" fills in. Team defenses are always allowed. The startup draft is never limited.
+- **Franchise tags:** optional (0 tags per team means off). In the extension window, a team can tag an expiring player: a 1-season contract at a bigger raise (default 50%) than a normal extension. A tagged player cannot also be extended, and a tag can be removed before the window closes.
 Offseason: set the next draft order (Playoffs tab), open extensions, close them, Start next season, then build the draft board.
-The app doesn't know who is a rookie, so the offseason draft includes every unsigned player.
 
 ## Android app
 The site is installable (manifest, icons, service worker). Build the APK at pwabuilder.com from your live URL, then add the

@@ -35,7 +35,10 @@ export default function ContractsTab() {
   const salaryIn = (y) => sum(rows, (r) => (r.end_season >= y ? r.salary : r.next_end >= y ? r.next_salary : 0))
   const used = salaryIn(season) + deadIn(season)
   const space = league.dynasty_cap - used
-  const years = Array.from({ length: league.dynasty_max_years }, (_, i) => i + 1)
+  const minYears = league.dynasty_min_years ?? 1
+  const years = Array.from({ length: league.dynasty_max_years - minYears + 1 }, (_, i) => minYears + i)
+  const tagsPerTeam = league.dynasty_tags_per_team ?? 0
+  const tagsUsed = rows.filter((r) => r.tagged).length
 
   const run = (fn, args, message) => act.run(async () => {
     unwrap(await supabase.rpc(fn, args))
@@ -54,6 +57,7 @@ export default function ContractsTab() {
           <Badge tone="brand">{used} of {league.dynasty_cap} used</Badge>
           <Badge tone={space < 0 ? 'out' : 'alive'}>{space} space</Badge>
           {deadIn(season) > 0 && <Badge tone="gold">{deadIn(season)} dead money</Badge>}
+          {tagsPerTeam > 0 && <Badge tone="neutral">{tagsUsed} of {tagsPerTeam} franchise tag{tagsPerTeam === 1 ? '' : 's'} used</Badge>}
         </div>
         {space < 0 && <div className="mt-3"><Notice tone="warn">Over the cap. No pickups until players are dropped.</Notice></div>}
         <div className="mt-3 grid grid-cols-4 gap-2 text-center">
@@ -82,7 +86,7 @@ export default function ContractsTab() {
                         {shortName(r.full_name, r.position, r.nfl_team)}
                       </PlayerLink>
                       <div className="text-xs text-muted">{r.position} · {r.nfl_team ?? 'FA'} · {expiring ? 'Expiring' : `${left} seasons, through ${r.end_season}`}</div>
-                      {r.next_salary !== null && <div className="text-xs text-brand-dark">Extended: {r.next_salary} a season through {r.next_end}</div>}
+                      {r.next_salary !== null && <div className="text-xs text-brand-dark">{r.tagged ? 'Franchise tag' : 'Extended'}: {r.next_salary} a season through {r.next_end}</div>}
                     </div>
                     <div className="font-display text-xl tabular-nums">{r.salary}</div>
                   </div>
@@ -96,7 +100,21 @@ export default function ContractsTab() {
                       {years.map((n) => <option key={n} value={n}>{n} season{n > 1 ? 's' : ''}</option>)}
                     </Select>
                   )}
-                  {mine && league.dynasty_extensions_open && expiring && (
+                  {mine && league.dynasty_extensions_open && expiring && tagsPerTeam > 0 && (r.tagged || r.next_salary === null) && (
+                    <div className="mt-2">
+                      {r.tagged ? (
+                        <Button small variant="secondary" disabled={act.busy} onClick={() => run('dynasty_tag', { p_team: teamId, p_player: r.player_id, p_on: false }, 'Tag removed')}>Remove franchise tag</Button>
+                      ) : (
+                        <Button small variant="secondary" disabled={act.busy || tagsUsed >= tagsPerTeam}
+                          onClick={() => {
+                            if (window.confirm(`Franchise tag ${r.full_name} for 1 season at ${r.tag_salary}?`)) run('dynasty_tag', { p_team: teamId, p_player: r.player_id, p_on: true }, 'Franchise tag applied')
+                          }}>
+                          Franchise tag at {r.tag_salary} (1 season)
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {mine && league.dynasty_extensions_open && expiring && !r.tagged && (
                     <div className="mt-2">
                       <Select aria-label={`Extend ${r.full_name}`} value="" disabled={act.busy}
                         onChange={(e) => {

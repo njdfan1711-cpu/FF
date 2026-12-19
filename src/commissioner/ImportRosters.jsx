@@ -3,17 +3,17 @@ import { supabase, unwrap } from '../lib/supabase'
 import { ActionStatus, Badge, Button, Card, Field, Notice, Select, Spinner, Stack, useAction, useLeague } from '../ui'
 import { downloadCsv } from '../lib/csv'
 import { SAMPLE_CSV, autoMapTeams, buildPlayerIndex, matchPlayer, normName, readRosterCsv } from '../lib/rosterImport'
-import { rosterLimit } from '../lib/lineup'
+import { positionsFor, rosterLimit } from '../lib/lineup'
 
 const SKIP = '__skip__'
 const input = 'w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none'
 
 /** The whole player list (the table is read 1,000 rows at a time). */
-async function loadPlayerPool() {
+async function loadPlayerPool(positions) {
   const all = []
   for (let from = 0; ; from += 1000) {
     const rows = unwrap(await supabase.from('players').select('id, full_name, position, nfl_team')
-      .in('position', ['QB', 'RB', 'WR', 'TE', 'K', 'DEF']).order('id').range(from, from + 999))
+      .in('position', positions).order('id').range(from, from + 999))
     all.push(...rows)
     if (rows.length < 1000) return all
   }
@@ -66,7 +66,7 @@ export default function ImportRosters() {
     setParsed(r); setResult(null); setPicks({})
     if (r.problems.length) return
     setTeamMap(autoMapTeams(r.teams.map((t) => t.name), teams))
-    if (r.hasPlayers && pool.length === 0) setPool(await loadPlayerPool())
+    if (r.hasPlayers && pool.length === 0) setPool(await loadPlayerPool(positionsFor(league)))
   }
   const onFile = async (e) => {
     const f = e.target.files?.[0]

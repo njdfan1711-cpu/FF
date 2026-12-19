@@ -17,6 +17,7 @@ import KeepersTab from './KeepersTab'
 import CommissionerTools from '../commissioner/CommissionerTools'
 import GuillotineTab from './GuillotineTab'
 import { TradeBanner, TradePopup } from '../components/TradeAlerts'
+import { tradeWindowText } from '../lib/rules'
 import IosInstallHint from '../components/IosInstallHint'
 import { pingStats } from '../lib/refreshStats'
 
@@ -169,7 +170,7 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
         )}
         {current === 'league' && <IosInstallHint />}
         {current !== 'trades' && <TradeBanner alerts={alerts} onReview={() => openTab('trades')} />}
-        <TradePopup alerts={alerts} userId={userId} onReview={() => openTab('trades')} />
+        <TradePopup alerts={alerts} userId={userId} onReview={() => openTab('trades')} windowText={tradeWindowText(data.league.trade_expiry_hours)} />
 
         {current === 'league' && <LeagueTab />}
         {current === 'team' && (once ? <PicksTab /> : <TeamTab />)}

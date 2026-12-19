@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
 import { ActionStatus, Badge, Button, Card, Empty, Notice, NumInput, Select, Spinner, Stack, TextInput, useAction, useLeague } from '../ui'
-import { fmtPts, rosterLimit } from '../lib/lineup'
+import { fmtPts, positionsFor, rosterLimit } from '../lib/lineup'
 import PlayerLink from '../components/PlayerLink'
 import TeamLogo from '../components/TeamLogo'
 import StatusPills from '../components/StatusPills'
 
-const POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF']
-const POS_TONE = { QB: 'brand', RB: 'alive', WR: 'gold', TE: 'out', K: 'neutral', DEF: 'neutral' }
+const POS_TONE = { QB: 'brand', RB: 'alive', WR: 'gold', TE: 'out', K: 'neutral', DEF: 'neutral', DL: 'neutral', LB: 'neutral', DB: 'neutral' }
 
 export default function PlayersTab() {
   const { league, teams, myTeam } = useLeague()
@@ -111,7 +110,7 @@ export default function PlayersTab() {
           </Select>
           <Select aria-label="Position" value={pos} onChange={(e) => setPos(e.target.value)} className="!w-auto">
             <option value="">All positions</option>
-            {POSITIONS.map((p) => <option key={p} value={p}>{p}</option>)}
+            {positionsFor(league).map((p) => <option key={p} value={p}>{p}</option>)}
           </Select>
         </div>
         {list === null ? <Spinner /> : list.length === 0 ? <Empty>No players found.</Empty> : (

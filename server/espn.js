@@ -22,15 +22,22 @@ export const STAT_KEYS = [
   'fg_yds', 'fg_40_49', 'fg_50_plus',
   'def_sacks', 'def_int', 'def_fum_rec', 'def_safeties', 'def_tds', 'st_tds', 'def_blocked_kicks',
   'def_pts_allowed', 'def_yds_allowed',
+  'idp_solo', 'idp_ast', 'idp_tfl', 'idp_sacks', 'idp_qb_hits', 'idp_pd', 'idp_int', 'idp_int_yds', 'idp_fum_rec', 'idp_td',
 ]
 
 export const FANTASY_POSITIONS = new Set(['QB', 'RB', 'WR', 'TE', 'K'])
+/** Individual defensive players (IDP): ESPN's DE/DT/NT are DL, OLB/ILB/MLB are LB, CB/S/FS/SS are DB. */
+export const IDP_POSITIONS = new Set(['DL', 'LB', 'DB'])
+export const ALL_POSITIONS = new Set([...FANTASY_POSITIONS, ...IDP_POSITIONS])
 
 /** ESPN calls kickers "PK" and has FB/HB; fantasy leagues use K and RB. */
 export function normPos(abbr) {
   const p = String(abbr ?? '').toUpperCase()
   if (p === 'PK') return 'K'
   if (p === 'FB' || p === 'HB') return 'RB'
+  if (['DE', 'DT', 'NT', 'DL'].includes(p)) return 'DL'
+  if (['OLB', 'ILB', 'MLB', 'LB'].includes(p)) return 'LB'
+  if (['CB', 'S', 'FS', 'SS', 'DB'].includes(p)) return 'DB'
   return p
 }
 
@@ -160,7 +167,7 @@ export function parseTeams(json) {
     .map((t) => ({ id: String(t.id), abbr: t.abbreviation, name: t.displayName ?? t.name ?? t.abbreviation }))
 }
 
-/** /teams/{id}/roster -> fantasy-relevant players only (QB/RB/WR/TE/K). Handles grouped or flat shapes. */
+/** /teams/{id}/roster -> fantasy-relevant players only (QB/RB/WR/TE/K, plus the IDP positions DL/LB/DB). Handles grouped or flat shapes. */
 export function parseRoster(json, abbr) {
   const items = []
   for (const g of json?.athletes ?? []) {
@@ -170,12 +177,13 @@ export function parseRoster(json, abbr) {
   const out = []
   for (const a of items) {
     const pos = normPos(a?.position?.abbreviation)
-    if (!a?.id || !FANTASY_POSITIONS.has(pos)) continue
+    if (!a?.id || !ALL_POSITIONS.has(pos)) continue
     out.push({
       id: String(a.id),
       full_name: a.fullName ?? a.displayName ?? 'Unknown',
       position: pos,
       nfl_team: abbr,
+      experience: Number.isFinite(Number(a?.experience?.years)) ? Number(a.experience.years) : null,   // 0 = rookie
     })
   }
   return out
@@ -265,6 +273,7 @@ const blank = (player_id) => ({
   fg_yds: 0, fg_40_49: 0, fg_50_plus: 0,
   def_sacks: 0, def_int: 0, def_fum_rec: 0, def_safeties: 0, def_tds: 0, st_tds: 0, def_blocked_kicks: 0,
   def_pts_allowed: null, def_yds_allowed: null,
+  idp_solo: 0, idp_ast: 0, idp_tfl: 0, idp_sacks: 0, idp_qb_hits: 0, idp_pd: 0, idp_int: 0, idp_int_yds: 0, idp_fum_rec: 0, idp_td: 0,
 })
 
 /** Classify one ESPN scoring play from its type/text and score change. */
@@ -345,7 +354,7 @@ export function parseBoxscore(json, knownKickers = {}, positionById = {}) {
         // position: from the box score if it has one, else from our player list; a passer with neither is a QB
         const pos = cat.name === 'kicking' ? 'K'
           : (normPos(a.position?.abbreviation) || normPos(positionById[id]) || (cat.name === 'passing' ? 'QB' : ''))
-        if (!FANTASY_POSITIONS.has(pos)) {
+        if (!ALL_POSITIONS.has(pos)) {
           if (!pos && ['rushing', 'receiving'].includes(cat.name)) {
             // remember what he did, so the warning can tell a lineman's one-yard carry from a real skill player who is missing
             const u = T.unknown.get(id) ?? { name: a.displayName ?? id, touches: 0, yds: 0, td: 0 }
@@ -389,6 +398,27 @@ export function parseBoxscore(json, knownKickers = {}, positionById = {}) {
             break
           case 'fumbles':
             s.fum_lost = num(get('LOST'))
+            if (IDP_POSITIONS.has(pos)) s.idp_fum_rec = num(get('REC'))   // a defender's fumble recovery
+            break
+          case 'defensive': {
+            // tackles, sacks and the rest, for individual defensive players only (offensive players' tackles are not scored)
+            if (!IDP_POSITIONS.has(pos)) continue
+            const tot = num(get('TOT')), solo = num(get('SOLO'))
+            s.idp_solo = solo
+            s.idp_ast = Math.max(0, tot - solo)
+            s.idp_sacks = dec(get('SACKS'))
+            s.idp_tfl = dec(get('TFL'))
+            s.idp_pd = num(get('PD'))
+            s.idp_qb_hits = num(get('QB HTS') ?? get('QB HITS'))
+            s.idp_td = Math.max(s.idp_td, num(get('TD')))   // max, so an interception-return TD listed in both places is not counted twice
+            T.idpRows = (T.idpRows ?? 0) + 1
+            break
+          }
+          case 'interceptions':
+            if (!IDP_POSITIONS.has(pos)) continue
+            s.idp_int = num(get('INT'))
+            s.idp_int_yds = num(get('YDS'))
+            s.idp_td = Math.max(s.idp_td, num(get('TD')))
             break
           case 'kicking': {
             const [fgm, fga] = frac(get('FG'))
@@ -476,6 +506,11 @@ export function parseBoxscore(json, knownKickers = {}, positionById = {}) {
     if (minor.length) {
       warnings.push(`NOTE: ${T.abbr}: skipped ${minor.map(line).join(', ')}. Minimal stats, most likely a lineman or defender, so nothing to fix.`)
     }
+  }
+
+  // IDP: defensive stats are only saved for defenders who are in the player list
+  if (Object.values(teams).some((T) => T.cats.has('defensive')) && !Object.values(teams).some((T) => T.idpRows)) {
+    warnings.push('NOTE: Defensive player stats were not saved because no defenders are in the player list yet. This only matters if you use IDP. Run Load all NFL players, then pull this week again.')
   }
 
   // ---- kicker distances: each team's FGs go to that team's kicker

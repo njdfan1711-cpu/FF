@@ -3,7 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { supabase, unwrap } from '../lib/supabase'
 import { ActionStatus, Button, Card, Field, NumInput, Notice, SectionHeading, Stack, useAction, useLeague } from '../ui'
 import {
-  DEFAULT_PA_TIERS, DEFAULT_SCORING, SAMPLE_GAMES, SCORING_GROUPS, SCORING_NUMERIC_KEYS, calcPoints, toNum,
+  DEFAULT_PA_TIERS, DEFAULT_SCORING, IDP_STARTER_VALUES, SAMPLE_GAMES, SCORING_GROUPS, SCORING_NUMERIC_KEYS, calcPoints, toNum,
 } from '../lib/rules'
 
 const TOP = 9999 // the "anything higher" row
@@ -50,9 +50,15 @@ export default function ScoringEditor() {
     <Stack>
       <Card title="Scoring" subtitle="Points per stat. Every box accepts decimals, such as 0.04 per passing yard. Scores are calculated live from raw stats, so changes apply to every week at once.">
         <div className="space-y-5">
-          {SCORING_GROUPS.map((g) => (
+          {SCORING_GROUPS.filter((g) => !g.idp || league.idp_enabled).map((g) => (
             <div key={g.title}>
               <SectionHeading>{g.title}</SectionHeading>
+              {g.idp && (
+                <div className="mb-3 flex flex-wrap items-center gap-3">
+                  <Button small variant="secondary" onClick={() => setVals((p) => ({ ...p, ...Object.fromEntries(Object.entries(IDP_STARTER_VALUES).map(([k, v]) => [k, String(v)])) }))}>Fill in IDP starter values</Button>
+                  <span className="text-xs text-muted">Every IDP value is 0 until you set it. Review the numbers, then Save.</span>
+                </div>
+              )}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {g.fields.map((f) => {
                   const v = parsed[f.key]
@@ -111,7 +117,7 @@ export default function ScoringEditor() {
 
       <Card title="Check your numbers" subtitle="Sample stat lines scored with the values above, before you save.">
         <ul className="divide-y divide-line text-sm">
-          {SAMPLE_GAMES.map((g) => (
+          {SAMPLE_GAMES.filter((g) => !g.idp || league.idp_enabled).map((g) => (
             <li key={g.name} className="flex items-center justify-between gap-3 py-2.5">
               <span>{g.name}</span>
               <span className="font-display text-lg font-medium text-brand-dark">{calcPoints(g.s, preview).toFixed(2)}</span>

@@ -1,20 +1,41 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
-import { ActionStatus, Button, Card, Field, Notice, NumInput, Select, Stack, Toggle, useAction, useLeague } from '../ui'
+import { ActionStatus, Button, Card, Field, Notice, NumInput, Select, Stack, TextInput, Toggle, useAction, useLeague } from '../ui'
 import { toNum } from '../lib/rules'
 
 const FIELDS = [
   ['dynasty_cap', 'Salary cap', 1, 100000],
+  ['dynasty_min_salary', 'Minimum salary', 0, 1000],
+  ['dynasty_min_years', 'Shortest contract (seasons)', 1, 6],
   ['dynasty_max_years', 'Longest contract (seasons)', 1, 6],
   ['dynasty_dead_pct', 'Dead money %', 0, 100],
   ['dynasty_raise_pct', 'Extension raise %', 0, 200],
   ['dynasty_offseason_rounds', 'Offseason draft rounds', 1, 30],
+  ['dynasty_tags_per_team', 'Franchise tags per team (0 = off)', 0, 5],
+  ['dynasty_tag_pct', 'Franchise tag raise %', 0, 300],
 ]
+
+const scaleText = (a) => (Array.isArray(a) ? a.join(', ') : '')
+/** "18, 14, 11" -> [18, 14, 11], or null when it is not a list of percentages */
+function parseScale(text) {
+  const parts = String(text).split(/[,\s]+/).filter(Boolean)
+  if (parts.length < 1 || parts.length > 40) return null
+  const nums = parts.map(Number)
+  return nums.every((n) => Number.isFinite(n) && n >= 0 && n <= 100) ? nums : null
+}
 
 export default function DynastySettings() {
   const { league, reload } = useLeague()
   const [form, setForm] = useState(() => Object.fromEntries(FIELDS.map(([k]) => [k, String(league[k] ?? '')])))
+  const [startup, setStartup] = useState(() => scaleText(league.dynasty_startup_scale))
+  const [offseason, setOffseason] = useState(() => scaleText(league.dynasty_offseason_scale))
+  const [rookieOnly, setRookieOnly] = useState(!!league.dynasty_rookie_draft_only)
+  const [rookies, setRookies] = useState(null)
   const act = useAction()
+
+  useEffect(() => {
+    supabase.from('players').select('id', { count: 'exact', head: true }).eq('experience', 0).then(({ count }) => setRookies(count ?? 0))
+  }, [])
 
   if (league.dynasty_enabled === undefined) return <Notice tone="warn">Run database file 24 in Supabase first, then reload.</Notice>
   const on = league.dynasty_enabled
@@ -38,6 +59,13 @@ export default function DynastySettings() {
       if (!Number.isInteger(n) || n < min || n > max) { act.setError(`${label} must be ${min} to ${max}.`); return }
       patch[k] = n
     }
+    if (patch.dynasty_min_years > patch.dynasty_max_years) { act.setError('The shortest contract cannot be longer than the longest.'); return }
+    const a = parseScale(startup), b = parseScale(offseason)
+    if (!a) { act.setError('Startup draft salaries: enter percentages of the cap separated by commas, like 18, 14, 11.'); return }
+    if (!b) { act.setError('Offseason draft salaries: enter percentages of the cap separated by commas, like 7, 4.5, 2.5.'); return }
+    patch.dynasty_startup_scale = a
+    patch.dynasty_offseason_scale = b
+    patch.dynasty_rookie_draft_only = rookieOnly
     update(patch, 'Settings saved')
   }
 
@@ -64,6 +92,14 @@ export default function DynastySettings() {
               <Field key={k} label={label}><NumInput step="1" value={form[k]} onChange={(v) => setForm((f) => ({ ...f, [k]: v }))} /></Field>
             ))}
           </div>
+          <Field label="Startup draft salaries (percent of the cap, by round)" hint={`Round 1, round 2, and so on. With a cap of ${form.dynasty_cap || league.dynasty_cap}, the first round costs about ${Math.round(((parseScale(startup)?.[0] ?? 0) * (Number(form.dynasty_cap) || league.dynasty_cap)) / 100)}. Rounds past the list cost the minimum salary.`}>
+            <TextInput value={startup} onChange={(e) => setStartup(e.target.value)} />
+          </Field>
+          <Field label="Offseason draft salaries (percent of the cap, by round)" hint="Used for every draft after the startup draft.">
+            <TextInput value={offseason} onChange={(e) => setOffseason(e.target.value)} />
+          </Field>
+          <Toggle checked={rookieOnly} onChange={setRookieOnly} label="Offseason drafts are rookies only"
+            hint={rookies === null ? '' : rookies > 0 ? `${rookies} rookies are in your player list. The startup draft is not affected.` : 'No rookies are flagged yet. Run Load all NFL players (Commissioner tools, NFL data) first, or this would leave the draft empty.'} />
           <Button onClick={save} disabled={act.busy}>Save settings</Button>
         </div>
       </Card>

@@ -34,7 +34,7 @@ export function TradeBanner({ alerts, onReview }) {
 }
 
 /** Shown once per browser session for each new set of waiting trades. Review goes to the Trades tab, Later closes it. */
-export function TradePopup({ alerts, userId, onReview }) {
+export function TradePopup({ alerts, userId, onReview, windowText = '2 days' }) {
   const key = `ff-trade-popup:${userId}:${alerts.map((a) => a.trade_id).sort().join(',')}`
   const [open, setOpen] = useState(false)
 
@@ -61,7 +61,7 @@ export function TradePopup({ alerts, userId, onReview }) {
         <ul className="mt-3 space-y-2 text-sm text-ink">
           {alerts.map((a) => <li key={a.trade_id} className="rounded-lg bg-mist p-2.5">{alertText(a)}</li>)}
         </ul>
-        <p className="mt-3 text-xs text-muted">A trade that isn’t answered within 2 days is cancelled automatically.</p>
+        <p className="mt-3 text-xs text-muted">A trade that isn’t answered within {windowText} is cancelled automatically.</p>
         <div className="mt-4 flex gap-2">
           <Button onClick={() => { close(); onReview() }}>Review trade{alerts.length > 1 ? 's' : ''}</Button>
           <Button variant="ghost" onClick={close}>Later</Button>

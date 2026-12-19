@@ -15,6 +15,7 @@ const G = {
   fumbles: { g: 'Fumbles', cols: [['fum_lost', 'Lost']] },
   kicking: { g: 'Kicking', cols: [['fg_made', 'FG'], ['fg_att', 'Att'], ['fg_yds', 'Yds'], ['fg_40_49', '40-49'], ['fg_50_plus', '50+'], ['xp_made', 'XP'], ['xp_att', 'XPA']] },
   defense: { g: 'Defense', cols: [['def_sacks', 'Sck'], ['def_int', 'Int'], ['def_fum_rec', 'Fum'], ['def_tds', 'TD'], ['def_safeties', 'Saf'], ['def_blocked_kicks', 'Blk']] },
+  idp: { g: 'Defense', cols: [['idp_solo', 'Solo'], ['idp_ast', 'Ast'], ['idp_sacks', 'Sck'], ['idp_tfl', 'TFL'], ['idp_qb_hits', 'Hit'], ['idp_pd', 'PD'], ['idp_int', 'Int'], ['idp_fum_rec', 'Fum'], ['idp_td', 'TD']] },
   allowed: { g: 'Allowed', cols: [['def_pts_allowed', 'Pts'], ['def_yds_allowed', 'Yds']] },
   special: { g: 'Special teams', cols: [['st_tds', 'TD']] },
 }
@@ -25,8 +26,11 @@ const BY_POS = {
   TE: [G.receiving, G.rushing, G.fumbles],
   K: [G.kicking],
   DEF: [G.defense, G.allowed, G.special],
+  DL: [G.idp],
+  LB: [G.idp],
+  DB: [G.idp],
 }
-const POS_TONE = { QB: 'brand', RB: 'alive', WR: 'gold', TE: 'out', K: 'neutral', DEF: 'neutral' }
+const POS_TONE = { QB: 'brand', RB: 'alive', WR: 'gold', TE: 'out', K: 'neutral', DEF: 'neutral', DL: 'neutral', LB: 'neutral', DB: 'neutral' }
 
 const cellNum = (v) => (v === null || v === undefined ? '–' : Number(v) % 1 ? Number(v).toFixed(1) : String(Number(v)))
 
@@ -43,8 +47,12 @@ function lastGameSummary(rows, pos) {
   const kick = n('fg_att') || n('xp_att') || n('xp_made') ? `${n('fg_made')}/${n('fg_att')} FG, ${n('xp_made')}/${n('xp_att') || n('xp_made')} XP` : ''
   const def = r.stats?.def_pts_allowed !== null && r.stats?.def_pts_allowed !== undefined
     ? `${n('def_pts_allowed')} points allowed, ${n('def_sacks')} sacks, ${n('def_int')} INT, ${n('def_fum_rec')} fumble recoveries` : ''
+  const idp = n('idp_solo') || n('idp_ast') || n('idp_sacks') || n('idp_int') || n('idp_pd') || n('idp_fum_rec') || n('idp_td')
+    ? [`${n('idp_solo') + n('idp_ast')} tackles (${n('idp_solo')} solo)`, n('idp_sacks') ? `${n('idp_sacks')} sack${n('idp_sacks') === 1 ? '' : 's'}` : '', n('idp_tfl') ? `${n('idp_tfl')} TFL` : '',
+        n('idp_int') ? `${n('idp_int')} INT` : '', n('idp_pd') ? `${n('idp_pd')} PD` : '', n('idp_fum_rec') ? `${n('idp_fum_rec')} fumble rec` : '', n('idp_td') ? `${n('idp_td')} TD` : ''].filter(Boolean).join(', ')
+    : ''
   const fum = n('fum_lost') ? `${n('fum_lost')} fumble${n('fum_lost') === 1 ? '' : 's'} lost` : ''
-  const order = pos === 'QB' ? [pass, rush, fum] : pos === 'RB' ? [rush, rec, fum] : pos === 'K' ? [kick] : pos === 'DEF' ? [def] : [rec, rush, fum]
+  const order = pos === 'QB' ? [pass, rush, fum] : pos === 'RB' ? [rush, rec, fum] : pos === 'K' ? [kick] : pos === 'DEF' ? [def] : ['DL', 'LB', 'DB'].includes(pos) ? [idp] : [rec, rush, fum]
   const won = r.team_score > r.opp_score, tie = r.team_score === r.opp_score
   return {
     head: `Week ${r.week}, ${r.is_home ? 'vs' : '@'} ${r.opp}: ${tie ? 'T' : won ? 'W' : 'L'} ${r.team_score}–${r.opp_score}`,
