@@ -42,6 +42,9 @@ export default function TradesTab() {
   const maxPicks = league.max_picks_per_team ?? 16
   const limit = rosterLimit(league)
   const nameOf = (id) => teams.find((t) => t.id === id)?.name ?? 'Team'
+  const deadline = league.trade_deadline ? new Date(league.trade_deadline) : null
+  const closed = !!deadline && Date.now() > deadline.getTime()
+  const deadlineText = deadline ? deadline.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : ''
 
   const load = useCallback(async () => {
     try {
@@ -169,7 +172,7 @@ export default function TradesTab() {
           <>
             <Pill tone="green" disabled={act.busy} onClick={() => call('respond_trade', { p_trade: t.id, p_accept: true }, 'Accepted. It now needs the commissioner’s approval.')}>Accept</Pill>
             <Pill tone="red" disabled={act.busy} onClick={() => call('respond_trade', { p_trade: t.id, p_accept: false }, 'Trade declined')}>Decline</Pill>
-            <Pill tone="yellow" disabled={act.busy} onClick={() => startCounter(t)}>Counter</Pill>
+            <Pill tone="yellow" disabled={act.busy || closed} title={closed ? 'The trade deadline has passed' : undefined} onClick={() => startCounter(t)}>Counter</Pill>
           </>
         )}
         {t.status === 'pending_commissioner' && isCommissioner && (
@@ -216,8 +219,17 @@ export default function TradesTab() {
       <Card
         title="Trades"
         subtitle={`Both GMs must agree, then the commissioner approves. Rosters can't go over ${limit} players and no team can hold more than ${maxPicks} picks in the ${ds} draft.`}
-        action={myTeam && !building && <Button small className="whitespace-nowrap" onClick={() => setBuilding(true)}>Propose a trade</Button>}
+        action={myTeam && !building && !closed && <Button small className="whitespace-nowrap" onClick={() => setBuilding(true)}>Propose a trade</Button>}
       >
+        {deadline && (
+          <div className="mb-3">
+            <Notice tone={closed ? 'warn' : 'info'}>
+              {closed
+                ? `The trade deadline passed on ${deadlineText}. New trades can’t be proposed. Offers already made can still be answered.`
+                : `Trade deadline: ${deadlineText}. After that, no new trades can be proposed.`}
+            </Notice>
+          </div>
+        )}
         {building && myTeam && (
           <div className="space-y-3">
             {counterOf && <Notice tone="info">Countering {nameOf(counterOf.proposer_team_id)}’s offer. Change what each side sends, then send it back. Their original offer is closed as “Countered”.</Notice>}

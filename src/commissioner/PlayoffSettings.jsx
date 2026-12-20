@@ -1,10 +1,19 @@
 import { useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
-import { ActionStatus, Button, Card, Field, Notice, NumInput, Select, Stack, Toggle, useAction, useLeague } from '../ui'
+import { ActionStatus, Button, Card, Field, Notice, NumInput, Select, Stack, TextInput, Toggle, useAction, useLeague } from '../ui'
 import { tradeWindowText } from '../lib/rules'
 
 /** Rounds for a bracket of n teams. The championship is always week 17, so 3 rounds is the most the NFL calendar allows. */
 const roundsFor = (n) => (n <= 2 ? 1 : n <= 4 ? 2 : 3)
+/** An ISO time as the text a datetime-local box wants, in the viewer's own time zone. */
+const toLocalInput = (iso) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+const showWhen = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+
 const describeBracket = (n) => {
   const rounds = roundsFor(n)
   const byes = 2 ** rounds - n
@@ -24,6 +33,8 @@ export default function PlayoffSettings() {
   const [amount, setAmount] = useState(String(hours % 24 === 0 ? hours / 24 : hours))
   const savePlayoffs = useAction()
   const saveTrades = useAction()
+  const saveDeadline = useAction()
+  const [deadline, setDeadline] = useState(toLocalInput(league.trade_deadline))
 
   const n = teams.length
   const p = Math.min(Number(pt) || 0, n)
@@ -47,6 +58,19 @@ export default function PlayoffSettings() {
     unwrap(await supabase.from('leagues').update({ trade_expiry_hours: h }).eq('id', league.id))
     await reload()
   }, 'Saved. Trades already waiting keep the deadline they were sent with.')
+
+  const doSaveDeadline = (clear) => saveDeadline.run(async () => {
+    let value = null
+    if (!clear) {
+      if (!deadline) throw new Error('Pick a date and time, or press Remove deadline.')
+      const d = new Date(deadline)
+      if (Number.isNaN(d.getTime())) throw new Error('That date and time is not valid.')
+      value = d.toISOString()
+    }
+    unwrap(await supabase.from('leagues').update({ trade_deadline: value }).eq('id', league.id))
+    if (clear) setDeadline('')
+    await reload()
+  }, clear ? 'Deadline removed. Trades can be proposed any time.' : 'Saved')
 
   const previewHours = (unit === 'days' ? Number(amount) * 24 : Number(amount)) || 0
 
@@ -84,9 +108,9 @@ export default function PlayoffSettings() {
       )}
 
       {!league.once_enabled && (
-        <Card title="Trade deadline" subtitle="How long a GM has to answer a trade, and then how long you have to approve it.">
+        <Card title="Trade approval duration" subtitle="How long a trade can wait for each answer: first the other GM, then you. If nobody answers in time, the trade is rejected automatically.">
           <div className="space-y-4">
-            <Field label="Response window" hint="Whole numbers. For example 2 days, or 12 hours. The default is 2 days.">
+            <Field label="Time to respond" hint="Whole numbers. For example 2 days, or 12 hours. The default is 2 days.">
               <div className="flex gap-2">
                 <NumInput step="1" min="1" value={amount} onChange={setAmount} />
                 <Select aria-label="Unit" value={unit} onChange={(e) => setUnit(e.target.value)} className="!w-auto">
@@ -97,7 +121,22 @@ export default function PlayoffSettings() {
             </Field>
             {previewHours > 0 && <p className="text-sm text-muted">A trade not answered within {tradeWindowText(previewHours)} is cancelled automatically.</p>}
             <ActionStatus error={saveTrades.error} done={saveTrades.done} />
-            <Button disabled={saveTrades.busy} onClick={doSaveTrades}>Save trade deadline</Button>
+            <Button disabled={saveTrades.busy} onClick={doSaveTrades}>Save approval duration</Button>
+          </div>
+        </Card>
+      )}
+
+      {!league.once_enabled && (
+        <Card title="Trade deadline" subtitle="After this date and time nobody can propose a trade or send a counter-offer. Trades already proposed can still be answered and approved.">
+          <div className="space-y-4">
+            <Field label="Last moment to propose a trade" hint={`Uses your time zone. ${league.trade_deadline ? `Right now: ${showWhen(league.trade_deadline)}.` : 'Right now there is no deadline.'}`}>
+              <TextInput type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+            </Field>
+            <ActionStatus error={saveDeadline.error} done={saveDeadline.done} />
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={saveDeadline.busy || !deadline} onClick={() => doSaveDeadline(false)}>Save trade deadline</Button>
+              {league.trade_deadline && <Button variant="secondary" disabled={saveDeadline.busy} onClick={() => doSaveDeadline(true)}>Remove deadline</Button>}
+            </div>
           </div>
         </Card>
       )}
