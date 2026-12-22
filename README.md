@@ -37,6 +37,7 @@ database/28_idp.sql   IDP: defensive players (DL, LB, DB), their stats and scori
 database/29_trade_deadline.sql   a real trade deadline (separate from the approval duration)
 database/30_divisions.sql   divisions: commissioner-assigned, extra division games in the schedule, standings grouped by division with tie-breakers, optional guaranteed playoff spots for division winners
 database/31_billing.sql   free-to-build, pay-to-play: free for 8 teams and standard scoring, an Upgrade (one payment per league per season) for more teams, custom scoring or IDP ($39 early bird through July 31, 2027, then $49). Needs the Stripe setup in docs/PAYMENTS_SETUP.md
+database/32_stats_health.sql   live-stats freshness check, delay alerts to your phone, and less realtime traffic. See docs/MONITORING.md
 database/23_start_em_once.sql  optional Start 'em once mode (run after 22)
 database/02_cron_and_realtime.sql                the 30-second stats schedule and draft pick clock (run LAST)
 ```
