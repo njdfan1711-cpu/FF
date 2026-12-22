@@ -34,6 +34,9 @@ database/25_playoff_and_trade_settings.sql   customizable playoffs (1 or 2 brack
 database/26_draft_modes.sql   offline drafts and auction drafts
 database/27_dynasty_options.sql   dynasty salary scales, minimum contract length and salary, rookie-only offseason drafts, franchise tags
 database/28_idp.sql   IDP: defensive players (DL, LB, DB), their stats and scoring, and the DL / LB / DB / IDP flex lineup slots
+database/29_trade_deadline.sql   a real trade deadline (separate from the approval duration)
+database/30_divisions.sql   divisions: commissioner-assigned, extra division games in the schedule, standings grouped by division with tie-breakers, optional guaranteed playoff spots for division winners
+database/31_billing.sql   free-to-build, pay-to-play: free for 8 teams and standard scoring, an Upgrade (one payment per league per season) for more teams, custom scoring or IDP ($39 early bird through July 31, 2027, then $49). Needs the Stripe setup in docs/PAYMENTS_SETUP.md
 database/23_start_em_once.sql  optional Start 'em once mode (run after 22)
 database/02_cron_and_realtime.sql                the 30-second stats schedule and draft pick clock (run LAST)
 ```
@@ -59,6 +62,10 @@ Before clicking Deploy, open Environment Variables and add these four (names exa
 | `VITE_SUPABASE_URL` | your Project URL |
 | `VITE_SUPABASE_ANON_KEY` | the anon public key |
 | `SUPABASE_SERVICE_ROLE_KEY` | the service_role secret key (mark it Sensitive) |
+| `STRIPE_SECRET_KEY` | your Stripe secret key (only needed for paid leagues; mark it Sensitive). See docs/PAYMENTS_SETUP.md |
+| `STRIPE_WEBHOOK_SECRET` | the signing secret of your Stripe webhook (mark it Sensitive) |
+| `APP_URL` | this app's address, for example https://unlocked.vercel.app |
+| `MARKETING_URL` | your marketing website's address |
 | `POLL_SECRET` | any long random string you make up; write it down |
 
 The service_role key bypasses all security, which is why it has no `VITE_` prefix. Anything starting with `VITE_` ends up in the public website code.

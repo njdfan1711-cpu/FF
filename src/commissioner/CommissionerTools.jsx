@@ -11,6 +11,8 @@ import PastLineups from './PastLineups'
 import ImportRosters from './ImportRosters'
 import Members from './Members'
 import Schedule from './Schedule'
+import Divisions from './Divisions'
+import Billing from './Billing'
 import DynastySettings from './DynastySettings'
 import FormatSettings from './FormatSettings'
 import GuillotineSettings from './GuillotineSettings'
@@ -28,6 +30,8 @@ const SECTIONS = [
   { id: 'keepers', label: 'Keepers', Component: KeeperRules },
   { id: 'waivers', label: 'Waivers', Component: WaiverSettings },
   { id: 'playoffs', label: 'Playoffs & trades', Component: PlayoffSettings },
+  { id: 'billing', label: 'Upgrade', Component: Billing },
+  { id: 'divisions', label: 'Divisions', Component: Divisions },
   { id: 'schedule', label: 'Schedule', Component: Schedule },
   { id: 'guillotine', label: 'Guillotine', Component: GuillotineSettings },
   { id: 'drafttype', label: 'Draft type', Component: DraftSettings },
@@ -44,7 +48,7 @@ export default function CommissionerTools({ initial }) {
   const { league } = useLeague()
   // guillotine and points-only leagues have no schedule; Start 'em once has no draft, rosters or waivers
   const hidden = [
-    ...(league.guillotine_enabled || (league.once_enabled && !league.once_head_to_head) ? ['schedule'] : []),
+    ...(league.guillotine_enabled || (league.once_enabled && !league.once_head_to_head) ? ['schedule', 'divisions'] : []),
     ...(league.once_enabled ? ['keepers', 'waivers', 'draft', 'drafttype', 'rosters', 'import'] : []),
   ]
   if (league.dynasty_enabled) hidden.push('keepers', 'guillotine', 'format')

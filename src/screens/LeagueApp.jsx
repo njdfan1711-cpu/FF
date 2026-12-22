@@ -20,6 +20,7 @@ import { TradeBanner, TradePopup } from '../components/TradeAlerts'
 import { tradeWindowText } from '../lib/rules'
 import IosInstallHint from '../components/IosInstallHint'
 import { pingStats } from '../lib/refreshStats'
+import { loadBilling } from '../lib/billing'
 
 export default function LeagueApp({ session, leagueId, memberships, onSwitch, onAddLeague }) {
   const [data, setData] = useState(null)
@@ -28,6 +29,8 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
   const [alerts, setAlerts] = useState([])
   const [guillotine, setGuillotine] = useState(null)   // summary for guillotine leagues (alive count, my cut week, pending tie...)
   const [commishStart, setCommishStart] = useState(null)
+  const [billing, setBilling] = useState(null)   // free / paid / price summary from database file 31 (null if that file has not been run)
+  const [justPaid, setJustPaid] = useState(() => new URLSearchParams(window.location.search).get('upgraded') === '1')
 
   // each tab change goes into history, so Android's back button returns to the previous tab instead of closing the app
   const openTab = useCallback((next) => {
@@ -56,6 +59,23 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
   }, [leagueId])
 
   useEffect(() => { load() }, [load])
+
+  const reloadBilling = useCallback(async () => { setBilling(await loadBilling(leagueId)) }, [leagueId])
+  useEffect(() => { reloadBilling() }, [reloadBilling])
+
+  // Back from Stripe: the payment is confirmed by Stripe's server message, which can take a few seconds. Check until the league unlocks.
+  useEffect(() => {
+    if (!justPaid) return
+    window.history.replaceState(window.history.state, '', window.location.pathname)
+    let tries = 0
+    const iv = setInterval(async () => {
+      tries += 1
+      const b = await loadBilling(leagueId)
+      setBilling(b)
+      if (b?.active || tries >= 20) { clearInterval(iv); setJustPaid(false) }
+    }, 3000)
+    return () => clearInterval(iv)
+  }, [justPaid, leagueId])
 
   // Trades waiting on me (also expires any trade that ran out of time). Checked every minute and when the tab comes back into view.
   const loadAlerts = useCallback(async () => {
@@ -102,7 +122,7 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
   const myTeam = data.teams.find((t) => t.owner_id === userId) ?? null
   const isCommissioner = data.members.find((m) => m.user_id === userId)?.role === 'commissioner'
 
-  const ctx = { session, userId, ...data, myTeam, isCommissioner, guillotine, refreshGuillotine: loadGuillotine, reload: load, refreshAlerts: loadAlerts }
+  const ctx = { session, userId, ...data, myTeam, isCommissioner, guillotine, billing, reloadBilling, refreshGuillotine: loadGuillotine, reload: load, refreshAlerts: loadAlerts }
 
   const once = !!data.league.once_enabled // Start 'em once: no draft, rosters, bids or trades
   const scoreboard = once && !data.league.once_head_to_head // every entry's score instead of matchups
@@ -160,6 +180,18 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
         )}
 
         <Tabs tabs={tabs} value={current} onChange={openTab} className="main-tabs mb-4" />
+
+        {justPaid && <div className="mb-4"><Notice tone="info">Payment received. Upgrading your league, this takes a few seconds…</Notice></div>}
+        {!justPaid && billing && !billing.active && (
+          <div className="mb-4 space-y-2">
+            <Notice tone="warn">
+              {isCommissioner
+                ? `This league needs an upgrade for the ${billing.season} season before the schedule can be built. Drafting and setup are still free.`
+                : 'Your commissioner needs to upgrade this league before the season can start. You can still draft and set up your team.'}
+            </Notice>
+            {isCommissioner && <Button small onClick={() => openTab('commissioner')}>Open Commissioner tools, then Upgrade</Button>}
+          </div>
+        )}
         </div>
 
         {isCommissioner && guillotine?.pending === 'tie' && current !== 'commissioner' && (
