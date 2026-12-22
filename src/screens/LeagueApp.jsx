@@ -21,6 +21,7 @@ import { tradeWindowText } from '../lib/rules'
 import IosInstallHint from '../components/IosInstallHint'
 import { pingStats } from '../lib/refreshStats'
 import { loadBilling } from '../lib/billing'
+import { useServiceStatus } from '../lib/useServiceStatus'
 
 export default function LeagueApp({ session, leagueId, memberships, onSwitch, onAddLeague }) {
   const [data, setData] = useState(null)
@@ -29,6 +30,7 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
   const [alerts, setAlerts] = useState([])
   const [guillotine, setGuillotine] = useState(null)   // summary for guillotine leagues (alive count, my cut week, pending tie...)
   const [commishStart, setCommishStart] = useState(null)
+  const serviceStatus = useServiceStatus()
   const [billing, setBilling] = useState(null)   // free / paid / price summary from database file 31 (null if that file has not been run)
   const [justPaid, setJustPaid] = useState(() => new URLSearchParams(window.location.search).get('upgraded') === '1')
 
@@ -181,6 +183,15 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
 
         <Tabs tabs={tabs} value={current} onChange={openTab} className="main-tabs mb-4" />
 
+        {['delayed', 'down'].includes(serviceStatus?.liveStats?.state) && (
+          <div className="mb-4">
+            <Notice tone="warn">
+              {serviceStatus.liveStats.state === 'down'
+                ? 'Live stats are not updating right now. Scores may be behind until the feed recovers. Nothing is lost and everything catches up on its own.'
+                : 'Live stats are running a few minutes behind. Scores will catch up on their own.'}
+            </Notice>
+          </div>
+        )}
         {justPaid && <div className="mb-4"><Notice tone="info">Payment received. Upgrading your league, this takes a few seconds…</Notice></div>}
         {!justPaid && billing && !billing.active && (
           <div className="mb-4 space-y-2">

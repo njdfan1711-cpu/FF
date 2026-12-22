@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { every } from '../lib/refresh'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Pencil, X } from 'lucide-react'
 import { supabase, unwrap } from '../lib/supabase'
 import PlayerLink from '../components/PlayerLink'
@@ -183,8 +184,8 @@ export default function DraftTab() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'draft_picks', filter: f }, refreshAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'draft_state', filter: f }, refreshAll)
       .subscribe()
-    const iv = setInterval(refreshAll, 4000)
-    return () => { clearTimeout(refreshTimer.current); clearInterval(iv); supabase.removeChannel(ch) }
+    const stop = every(refreshAll, 4000)
+    return () => { clearTimeout(refreshTimer.current); stop(); supabase.removeChannel(ch) }
   }, [league.id, season, refreshAll])
 
   // Measure this device's clock against the server's, so every screen shows the same countdown
@@ -198,8 +199,8 @@ export default function DraftTab() {
       offsetRef.current = new Date(data).getTime() - (t0 + t1) / 2
     }
     sync()
-    const iv = setInterval(sync, 30000)
-    return () => { alive = false; clearInterval(iv) }
+    const stop = every(sync, 30000)
+    return () => { alive = false; stop() }
   }, [])
 
   // countdown tick

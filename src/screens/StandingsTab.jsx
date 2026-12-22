@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
 import { Avatar, Badge, Button, Card, Empty, Select, Spinner, Stack, useLeague } from '../ui'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useSeasons } from '../lib/seasons'
 import PointsStandings from './PointsStandings'
+import { divisionsActive } from '../lib/rules'
 
 const fmt = (v) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const record = (r) => `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ''}`
@@ -22,18 +23,25 @@ function RecordStandings() {
   const [standings, setStandings] = useState(null)
   const [results, setResults] = useState([])
   const [week, setWeek] = useState(null)
+  const [divs, setDivs] = useState([])
+  const [dsMap, setDsMap] = useState(new Map())
+  const [view, setView] = useState('divisions')
+  const usesDivisions = divisionsActive(league)
   const [error, setError] = useState('')
   const [sort, setSort] = useState({ key: 'rank', dir: 'asc' }) // tap a column header to sort by it, tap again to flip
-  const timer = useRef(null)
 
   const load = useCallback(async () => {
     try {
-      const [s, r, bu, mv] = await Promise.all([
+      const [s, r, bu, mv, dv, ds] = await Promise.all([
         supabase.from('v_standings').select('*').eq('league_id', league.id).eq('season', season),
         supabase.from('v_matchup_results').select('*').eq('league_id', league.id).eq('season', season).is('bracket', null).order('week'),
         supabase.from('v_team_budget').select('team_id, remaining').eq('league_id', league.id).eq('season', season),
         supabase.from('v_team_moves').select('team_id, moves').eq('league_id', league.id).eq('season', season),
+        usesDivisions ? supabase.from('divisions').select('id, name, sort_order').eq('league_id', league.id).order('sort_order').order('name') : Promise.resolve({ data: [] }),
+        usesDivisions ? supabase.rpc('division_standings', { p_league: league.id, p_season: season }) : Promise.resolve({ data: [] }),
       ])
+      setDivs(dv.data ?? [])
+      setDsMap(new Map((ds.data ?? []).map((x) => [x.team_id, x])))
       setBudget(new Map((bu.data ?? []).map((x) => [x.team_id, x.remaining])))
       setMoves(new Map((mv.data ?? []).map((x) => [x.team_id, x.moves])))
       setStandings(unwrap(s))
@@ -50,20 +58,23 @@ function RecordStandings() {
       setError(e.message)
       setStandings((p) => p ?? [])
     }
-  }, [league.id, season])
+  }, [league.id, season, usesDivisions])
 
   useEffect(() => { setStandings(null); setWeek(null); load() }, [load])
 
-  // live scores: refresh when stats change (debounced) and every 30 seconds as a backstop
+  // Standings only count weeks that are completely finished, so they change about once a week.
+  // No live updates and no timers: the page loads when it opens, and again if the person returns to a tab
+  // that has been in the background for a while. Live scores belong to the Matchup and Scoreboard screens.
   useEffect(() => {
-    const ping = () => { clearTimeout(timer.current); timer.current = setTimeout(load, 2000) }
-    const ch = supabase.channel(`standings-${league.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'player_game_stats' }, ping)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'nfl_games' }, ping)
-      .subscribe()
-    const iv = setInterval(load, 30000)
-    return () => { clearTimeout(timer.current); clearInterval(iv); supabase.removeChannel(ch) }
-  }, [league.id, load])
+    let hiddenAt = null
+    const onVisible = () => {
+      if (document.hidden) { hiddenAt = Date.now(); return }
+      if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3) load()
+      hiddenAt = null
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [load])
 
   if (standings === null) return <Spinner />
 
@@ -90,11 +101,24 @@ function RecordStandings() {
     budget: (r) => r.budget,
     moves: (r) => r.moves,
   }
-  const rows = [...ranked].sort((a, b) => {
+  // with divisions, each team also carries its overall finish (or playoff seed when division winners are guaranteed) and its finish in its division
+  const withRanks = ranked.map((r) => {
+    const d = dsMap.get(r.id)
+    return usesDivisions && d
+      ? { ...r, orank: league.division_winners_playoff ? d.seed : d.overall_rank, drank: d.division_rank, division: d.division_id }
+      : { ...r, orank: r.rank, drank: r.rank, division: null }
+  })
+  const sortRows = (list, field) => list.map((r) => ({ ...r, rank: r[field] })).sort((a, b) => {
     const va = SORTS[sort.key](a), vb = SORTS[sort.key](b)
     const c = typeof va === 'string' ? va.localeCompare(vb) : va - vb
     return (sort.dir === 'asc' ? c : -c) || a.rank - b.rank
   })
+  const grouped = usesDivisions && view === 'divisions'
+  const groups = grouped
+    ? [...divs.map((d) => ({ id: d.id, name: d.name })), { id: null, name: 'No division' }]
+        .map((g) => ({ ...g, rows: sortRows(withRanks.filter((r) => (g.id ? r.division === g.id : !divs.some((d) => d.id === r.division))), 'drank') }))
+        .filter((g) => g.rows.length > 0)
+    : [{ id: 'all', name: null, rows: sortRows(withRanks, 'orank') }]
   // first tap: names and rank A to Z / 1 to 12, numbers biggest first; tapping the same header again flips it
   const tap = (key) => setSort((cur) => (cur.key === key
     ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' }
@@ -112,6 +136,45 @@ function RecordStandings() {
     )
   }
 
+  const renderTable = (list, inDivision) => (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-line text-muted">
+                <Th k="rank">#</Th>
+                <Th k="name">Team</Th>
+                <Th k="record">Record</Th>
+                <Th k="pf" right><span className="sm:hidden">PF</span><span className="hidden sm:inline">Points for</span></Th>
+                <Th k="pa" right><span className="sm:hidden">PA</span><span className="hidden sm:inline">Points against</span></Th>
+                {!league.once_enabled && league.waiver_blind_bid && <Th k="budget" right>{league.dynasty_enabled ? 'Cap space' : 'Budget'}</Th>}
+                {!league.once_enabled && <Th k="moves" right last>Moves</Th>}
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((r) => (
+                <tr key={r.id} className={`border-b border-line/60 last:border-0 ${r.id === myTeam?.id ? 'bg-brand-soft/60' : ''}`}>
+                  <td className="py-2.5 pr-2 font-display text-brand-dark">{r.rank}</td>
+                  <td className="py-2.5 pr-3">
+                    <div className="flex items-center gap-2">
+                      <span className="hidden sm:block"><Avatar url={r.avatar} name={r.owner ?? ''} size={28} /></span>
+                      <div>
+                        <div className="font-medium">{r.name}{inDivision && r.rank === 1 && r.wins + r.losses + r.ties > 0 && <span className="ml-2 align-middle"><Badge tone="gold">Leader</Badge></span>}</div>
+                        <div className="text-xs text-muted">{r.owner}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-2.5 pr-3 font-medium">{record(r)}</td>
+                  <td className="py-2.5 pr-3 text-right tabular-nums">{fmt(r.pf)}</td>
+                  <td className="py-2.5 pr-3 text-right tabular-nums">{fmt(r.pa)}</td>
+                  {!league.once_enabled && league.waiver_blind_bid && <td className="py-2.5 pr-3 text-right tabular-nums">{r.budget}</td>}
+                  {!league.once_enabled && <td className="py-2.5 text-right tabular-nums">{r.moves}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+  )
+
   const weeks = [...new Set(results.map((m) => m.week))].sort((a, b) => a - b)
   const thisWeek = results.filter((m) => m.week === week)
   const nameOf = (id) => teams.find((t) => t.id === id)?.name ?? 'Team'
@@ -128,42 +191,19 @@ function RecordStandings() {
         }
       >
         {error && <p className="mb-2 text-sm text-out">{error}</p>}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-line text-muted">
-                <Th k="rank">#</Th>
-                <Th k="name">Team</Th>
-                <Th k="record">Record</Th>
-                <Th k="pf" right><span className="sm:hidden">PF</span><span className="hidden sm:inline">Points for</span></Th>
-                <Th k="pa" right><span className="sm:hidden">PA</span><span className="hidden sm:inline">Points against</span></Th>
-                {!league.once_enabled && league.waiver_blind_bid && <Th k="budget" right>{league.dynasty_enabled ? 'Cap space' : 'Budget'}</Th>}
-                {!league.once_enabled && <Th k="moves" right last>Moves</Th>}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id} className={`border-b border-line/60 last:border-0 ${r.id === myTeam?.id ? 'bg-brand-soft/60' : ''}`}>
-                  <td className="py-2.5 pr-2 font-display text-brand-dark">{r.rank}</td>
-                  <td className="py-2.5 pr-3">
-                    <div className="flex items-center gap-2">
-                      <span className="hidden sm:block"><Avatar url={r.avatar} name={r.owner ?? ''} size={28} /></span>
-                      <div>
-                        <div className="font-medium">{r.name}</div>
-                        <div className="text-xs text-muted">{r.owner}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="py-2.5 pr-3 font-medium">{record(r)}</td>
-                  <td className="py-2.5 pr-3 text-right tabular-nums">{fmt(r.pf)}</td>
-                  <td className="py-2.5 pr-3 text-right tabular-nums">{fmt(r.pa)}</td>
-                  {!league.once_enabled && league.waiver_blind_bid && <td className="py-2.5 pr-3 text-right tabular-nums">{r.budget}</td>}
-                  {!league.once_enabled && <td className="py-2.5 text-right tabular-nums">{r.moves}</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {usesDivisions && (
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Button small variant={view === 'divisions' ? 'primary' : 'ghost'} onClick={() => setView('divisions')}>By division</Button>
+            <Button small variant={view === 'overall' ? 'primary' : 'ghost'} onClick={() => setView('overall')}>Overall</Button>
+            {view === 'overall' && league.division_winners_playoff && <span className="text-xs text-muted">Playoff order: division winners first.</span>}
+          </div>
+        )}
+        {groups.map((g) => (
+          <div key={g.id} className="mb-4 last:mb-0">
+            {g.name && <div className="mb-1 font-display text-sm text-brand-dark">{g.name}</div>}
+            {renderTable(g.rows, grouped)}
+          </div>
+        ))}
       </Card>
 
       <Card title="Schedule and scores" subtitle={`${season} season. Pick a week to see every matchup. Scores update live while games are on.`}

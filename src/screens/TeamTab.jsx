@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { every } from '../lib/refresh'
 import { Lock } from 'lucide-react'
 import { supabase, unwrap } from '../lib/supabase'
 import { ActionStatus, Badge, Button, Card, Empty, Notice, Select, Spinner, Stack, useAction, useLeague } from '../ui'
@@ -42,6 +43,20 @@ export default function TeamTab() {
 
   useEffect(() => { setRows(null); load() }, [load])
 
+  // While one of my players' games is on, refresh the points every 30 seconds. This only updates the numbers:
+  // lineup changes that have not been saved yet are left alone.
+  const dirtyRef = useRef(false)
+  const refreshPoints = useCallback(async () => {
+    if (!myTeam || week === null || curWeek === null || week !== curWeek) return
+    try {
+      const data = unwrap(await supabase.rpc('lineup_view', { p_team: myTeam.id, p_season: season, p_week: week }))
+      setRows(data)
+      if (!dirtyRef.current) setAssign(Object.fromEntries(data.map((r) => [r.player_id, r.slot])))
+    } catch { /* keep what is on screen */ }
+  }, [myTeam?.id, season, week, curWeek])
+  const gamesOn = (rows ?? []).some((r) => r.game_status === 'in' || (r.game_status === 'pre' && r.kickoff_time && Date.parse(r.kickoff_time) <= Date.now() + 60000))
+  useEffect(() => (gamesOn ? every(refreshPoints, 30000) : undefined), [gamesOn, refreshPoints])
+
   const editable = week !== null && curWeek !== null && week >= curWeek
   const counts = useMemo(() => {
     const c = {}
@@ -51,6 +66,7 @@ export default function TeamTab() {
   const limitFor = (s) => (s === 'IR' && !irOn ? 0 : Number(slots[s] ?? 0))
   const overfull = [...STARTER_SLOTS, 'IR'].filter((s) => (counts[s] ?? 0) > limitFor(s))
   const dirty = (rows ?? []).some((r) => assign[r.player_id] !== r.slot)
+  dirtyRef.current = dirty
 
   if (!myTeam) return <Notice tone="warn">You don’t have a team in this league yet.</Notice>
   if (guillotine?.my_cut_week) {

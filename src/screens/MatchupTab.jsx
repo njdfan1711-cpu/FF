@@ -7,6 +7,7 @@ import StatusPills from '../components/StatusPills'
 import ScoreBreakdown from '../components/ScoreBreakdown'
 import GameLine from '../components/GameLine'
 import { useLive } from '../lib/useLive'
+import { every } from '../lib/refresh'
 import WeekStepper from '../components/WeekStepper'
 import { SLOT_ORDER, expandSlots, fmtPts, isStarter, kickoffCompact, rowShade, shortName } from '../lib/lineup'
 
@@ -123,8 +124,7 @@ export default function MatchupTab() {
 
   useEffect(() => { loadViews() }, [loadViews])
   useEffect(() => {
-    const iv = setInterval(() => { loadGames(); loadViews() }, 30000)
-    return () => clearInterval(iv)
+    return every(() => Promise.all([loadGames(), loadViews()]), 30000)
   }, [loadGames, loadViews])
 
   // rank + record for every team, same order as the Standings tab

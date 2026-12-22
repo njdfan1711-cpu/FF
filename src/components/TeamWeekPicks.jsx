@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { every } from '../lib/refresh'
 import { supabase, unwrap } from '../lib/supabase'
 import { Spinner, useLeague } from '../ui'
 import { fmtPts, slotRank } from '../lib/lineup'
@@ -19,8 +20,8 @@ export default function TeamWeekPicks({ teamId, season, week }) {
     }
     setRows(null)
     load()
-    const iv = setInterval(load, 30000)
-    return () => { alive = false; clearInterval(iv) }
+    const stop = every(load, 30000)
+    return () => { alive = false; stop() }
   }, [teamId, season, week])
 
   if (rows === null) return <Spinner />

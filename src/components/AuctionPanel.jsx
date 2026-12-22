@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { every } from '../lib/refresh'
 import { supabase, unwrap } from '../lib/supabase'
 import PlayerLink from './PlayerLink'
 import { positionsFor } from '../lib/lineup'
@@ -54,8 +55,8 @@ export default function AuctionPanel({ season, status, getNow, onChange }) {
     const ch = supabase.channel(`auction-${league.id}-${season}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'auction_state', filter: `league_id=eq.${league.id}` }, load)
       .subscribe()
-    const iv = setInterval(load, 3000)
-    return () => { clearInterval(iv); supabase.removeChannel(ch) }
+    const stop = every(load, 3000)
+    return () => { stop(); supabase.removeChannel(ch) }
   }, [league.id, season, load])
 
   useEffect(() => {
