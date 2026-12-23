@@ -313,3 +313,7 @@ export function tradeWindowText(hours) {
   if (h % 24 === 0) return `${h / 24} ${h / 24 === 1 ? 'day' : 'days'}`
   return `${h} ${h === 1 ? 'hour' : 'hours'}`
 }
+
+/** Divisions only apply to leagues with a head-to-head schedule: guillotine and season-points leagues skip them. */
+export const divisionsActive = (league) =>
+  !!league.divisions_enabled && !league.guillotine_enabled && !(league.once_enabled && !league.once_head_to_head)

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
 import { ActionStatus, Badge, Button, Card, Empty, Field, NumInput, Notice, Select, Spinner, Stack, Toggle, useAction, useLeague } from '../ui'
-import { toNum } from '../lib/rules'
+import { toNum, divisionsActive } from '../lib/rules'
 
 export default function Schedule() {
   const { league, teams, reload } = useLeague()
@@ -11,6 +11,8 @@ export default function Schedule() {
   const [matchups, setMatchups] = useState(null)
   const [week, setWeek] = useState(1)
   const act = useAction()
+  const usesDivisions = divisionsActive(league)
+  const missingDivision = usesDivisions ? teams.filter((t) => !t.division_id).length : 0
 
   const name = (id) => teams.find((t) => t.id === id)?.name ?? 'Team'
 
@@ -81,9 +83,13 @@ export default function Schedule() {
         </div>
         <div className="mt-4 space-y-3">
           {teams.length < 2 && <Notice tone="warn">At least 2 teams must have joined.</Notice>}
+          {usesDivisions && missingDivision === 0 && (
+            <Notice tone="info">Divisions are on. {league.division_games === 2 ? 'Division opponents play twice: everyone plays everyone once, then a block of division rematches. ' : 'Division opponents play once, like a normal round robin. '}With fewer weeks than that, the games with the most division opponents come first. Change this in the Divisions section.</Notice>
+          )}
+          {missingDivision > 0 && <Notice tone="warn">{missingDivision} {missingDivision === 1 ? 'team is' : 'teams are'} not in a division. Assign every team in the Divisions section first, or turn divisions off.</Notice>}
           <ActionStatus error={act.error} done={act.done} />
           <div className="flex flex-wrap gap-2">
-            <Button onClick={generate} disabled={act.busy || teams.length < 2}>{built ? 'Rebuild schedule' : 'Build schedule'}</Button>
+            <Button onClick={generate} disabled={act.busy || teams.length < 2 || missingDivision > 0}>{built ? 'Rebuild schedule' : 'Build schedule'}</Button>
             {built && <Button variant="ghost" className="!text-out" onClick={clear} disabled={act.busy}>Clear schedule</Button>}
           </div>
         </div>
