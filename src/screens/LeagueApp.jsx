@@ -23,7 +23,7 @@ import { pingStats } from '../lib/refreshStats'
 import { loadBilling } from '../lib/billing'
 import { useServiceStatus } from '../lib/useServiceStatus'
 
-export default function LeagueApp({ session, leagueId, memberships, onSwitch, onAddLeague }) {
+export default function LeagueApp({ session, leagueId, memberships, onSwitch, onAddLeague, onSurvivor, onMock }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState('league')
@@ -162,7 +162,7 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
             </div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {memberships.length > 1 && (
               <Select
                 aria-label="Switch league"
@@ -175,6 +175,8 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
                 ))}
               </Select>
             )}
+            <Button variant="secondary" small onClick={onSurvivor}>Survivor</Button>
+            <Button variant="secondary" small onClick={onMock}>Mock draft</Button>
             <Button variant="secondary" small onClick={onAddLeague}>Add league</Button>
             <Button variant="ghost" small onClick={() => supabase.auth.signOut()}>Sign out</Button>
           </div>

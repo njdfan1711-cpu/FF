@@ -32,8 +32,8 @@ export default function AuthScreen() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-4">
-      <h1 className="mb-1 font-display text-3xl font-medium tracking-wide text-ink">Fantasy Football</h1>
-      <p className="mb-5 text-sm text-muted">A private league for friends. Keepers included.</p>
+      <h1 className="mb-1 font-display text-3xl font-medium tracking-wide text-ink">Unlocked</h1>
+      <p className="mb-5 text-sm text-muted">Free NFL Survivor pools and full fantasy football leagues.</p>
       <Card>
         <form onSubmit={submit} className="space-y-4">
           {mode === 'register' && (

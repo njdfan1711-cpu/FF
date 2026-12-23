@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
 import { ActionStatus, Button, Card, Field, NumInput, Stack, TextInput, useAction } from '../ui'
 
-export default function LeagueGate({ session, canCancel, onCancel, onDone }) {
+export default function LeagueGate({ session, canCancel, onCancel, onDone, onSurvivor, onMock }) {
   const [name, setName] = useState('')
   const [season, setSeason] = useState(String(new Date().getFullYear()))
   const [teamName, setTeamName] = useState('')
@@ -47,6 +47,14 @@ export default function LeagueGate({ session, canCancel, onCancel, onDone }) {
       </div>
 
       <Stack>
+        <Card title="Survivor pools are free" subtitle="Pick one NFL team to win each week. No league needed.">
+          <Button onClick={onSurvivor}>Play Survivor</Button>
+        </Card>
+
+        <Card title="Practice with a mock draft" subtitle="Draft against computer teams, using Unlocked’s own rankings.">
+          <Button onClick={onMock}>Start a mock draft</Button>
+        </Card>
+
         <Card title="Join with an invite code" subtitle="Your commissioner can send you the code.">
           <form onSubmit={joinLeague} className="space-y-3">
             <Field label="Invite code"><TextInput required value={code} onChange={(e) => setCode(e.target.value)} /></Field>

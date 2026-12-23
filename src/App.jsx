@@ -5,6 +5,16 @@ import LeagueGate from './screens/LeagueGate'
 import LeagueApp from './screens/LeagueApp'
 import { Button, Notice, Spinner } from './ui'
 import { ThemeFooter, ThemeProvider } from './lib/theme'
+import SurvivorApp from './survivor/SurvivorApp'
+import MockDraft from './mock/MockDraft'
+import { captureInvite, savedInvite } from './survivor/invite'
+
+captureInvite()
+
+const readView = () => {
+  if (savedInvite()) return 'survivor'
+  try { return localStorage.getItem('ff_view') || 'fantasy' } catch { return 'fantasy' }
+}
 
 export default function App() {
   return (
@@ -41,6 +51,11 @@ function Authed({ session }) {
   const [activeId, setActiveId] = useState(readSaved)
   const [gate, setGate] = useState(false)
   const [error, setError] = useState('')
+  const [view, setView] = useState(readView)
+  const showView = (next) => {
+    try { localStorage.setItem('ff_view', next) } catch { /* private mode: fine */ }
+    setView(next)
+  }
 
   const load = useCallback(async () => {
     setError('')
@@ -69,10 +84,31 @@ function Authed({ session }) {
   }
   if (!memberships) return <Spinner />
 
+  if (view === 'mock') return <MockDraft onExit={() => showView('fantasy')} />
+
+  if (view === 'survivor') {
+    return (
+      <SurvivorApp
+        session={session}
+        hasLeagues={memberships.length > 0}
+        onFantasy={() => showView('fantasy')}
+        onMock={() => showView('mock')}
+        onLeague={async (leagueId) => {
+          saveActive(leagueId)
+          setActiveId(leagueId)
+          await load()
+          showView('fantasy')
+        }}
+      />
+    )
+  }
+
   if (memberships.length === 0 || gate) {
     return (
       <LeagueGate
         session={session}
+        onSurvivor={() => showView('survivor')}
+        onMock={() => showView('mock')}
         canCancel={memberships.length > 0}
         onCancel={() => setGate(false)}
         onDone={async (leagueId) => {
@@ -94,6 +130,8 @@ function Authed({ session }) {
       memberships={memberships}
       onSwitch={(id) => { saveActive(id); setActiveId(id) }}
       onAddLeague={() => setGate(true)}
+      onSurvivor={() => showView('survivor')}
+      onMock={() => showView('mock')}
     />
   )
 }

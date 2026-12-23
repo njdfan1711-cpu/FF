@@ -165,10 +165,12 @@ async function pullGame(sb, g, now, canFinalize) {
     (check(await sb.from('player_game_stats').select('*').eq('game_id', g.id), 'read existing stats') || [])
       .map((r) => [r.player_id, r]),
   )
+  const teamOf = new Map(players.map((p) => [p.id, p.nfl_team]))
+  for (const s of stats) s.team = teamOf.get(s.player_id) ?? null
   const changed = stats
     .filter((s) => {
       const o = existing.get(s.player_id)
-      return !o || STAT_KEYS.some((k) => o[k] !== s[k])
+      return !o || o.team !== s.team || STAT_KEYS.some((k) => o[k] !== s[k])
     })
     .map((s) => ({ ...s, game_id: g.id, updated_at: stamp }))
 
