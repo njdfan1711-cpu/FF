@@ -7,6 +7,7 @@ import { Button, Notice, Spinner } from './ui'
 import { ThemeFooter, ThemeProvider } from './lib/theme'
 import SurvivorApp from './survivor/SurvivorApp'
 import MockDraft from './mock/MockDraft'
+import GolfApp from './golf/GolfApp'
 import { captureInvite, savedInvite } from './survivor/invite'
 
 captureInvite()
@@ -84,6 +85,8 @@ function Authed({ session }) {
   }
   if (!memberships) return <Spinner />
 
+  if (view === 'golf') return <GolfApp session={session} onExit={() => showView('fantasy')} />
+
   if (view === 'mock') return <MockDraft onExit={() => showView('fantasy')} />
 
   if (view === 'survivor') {
@@ -93,6 +96,7 @@ function Authed({ session }) {
         hasLeagues={memberships.length > 0}
         onFantasy={() => showView('fantasy')}
         onMock={() => showView('mock')}
+        onGolf={() => showView('golf')}
         onLeague={async (leagueId) => {
           saveActive(leagueId)
           setActiveId(leagueId)
@@ -109,6 +113,7 @@ function Authed({ session }) {
         session={session}
         onSurvivor={() => showView('survivor')}
         onMock={() => showView('mock')}
+        onGolf={() => showView('golf')}
         canCancel={memberships.length > 0}
         onCancel={() => setGate(false)}
         onDone={async (leagueId) => {
@@ -132,6 +137,7 @@ function Authed({ session }) {
       onAddLeague={() => setGate(true)}
       onSurvivor={() => showView('survivor')}
       onMock={() => showView('mock')}
+      onGolf={() => showView('golf')}
     />
   )
 }
