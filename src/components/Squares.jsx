@@ -7,6 +7,9 @@ import { FootballBar } from './TopBar'
 
 const QUARTERS = [['q1', '1st quarter'], ['q2', 'Halftime'], ['q3', '3rd quarter'], ['final', 'Final']]
 const TEN = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+// conference colours for the two heading bands (also forced on when printing)
+const NFC = { background: '#1d4ed8', color: '#fff', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }
+const AFC = { ...NFC, background: '#b91c1c' }
 
 /** The winning square for a score [NFC, AFC], or null until both of its numbers are drawn. */
 export function winningCell(pool, score) {
@@ -150,15 +153,15 @@ function Board({ poolId }) {
 
       <div className="overflow-x-auto">
         <div className="min-w-[640px]">
-          <div className="mb-1 text-center text-sm font-semibold">NFC: {pool.team_top || '__________'}</div>
+          <div style={NFC} className="mb-1 ml-7 rounded-md py-2 text-base font-bold"><span className="sticky left-8 px-3">NFC{pool.team_top && `: ${pool.team_top}`}</span></div>
           <div className="flex">
-            <div className="flex w-6 items-center justify-center text-sm font-semibold [writing-mode:vertical-rl] rotate-180">AFC: {pool.team_side || '__________'}</div>
+            <div style={AFC} className="mr-1 flex w-6 shrink-0 rotate-180 items-center justify-center rounded-md text-base font-bold [writing-mode:vertical-rl]">AFC{pool.team_side && `: ${pool.team_side}`}</div>
             <table className="flex-1 table-fixed border-collapse text-center text-xs">
-              <thead><tr><th className="w-7 border border-line bg-mist" />{TEN.map((c) => <th key={c} className="border border-line bg-brand py-1.5 text-base text-white">{header('top', c)}</th>)}</tr></thead>
+              <thead><tr><th className="w-7 border border-line bg-mist" />{TEN.map((c) => <th key={c} style={NFC} className="border border-line py-1.5 text-base">{header('top', c)}</th>)}</tr></thead>
               <tbody>
                 {TEN.map((r) => (
                   <tr key={r}>
-                    <th className="border border-line bg-brand text-base text-white">{header('side', r)}</th>
+                    <th style={AFC} className="border border-line text-base">{header('side', r)}</th>
                     {TEN.map((c) => {
                       const i = r * 10 + c
                       const x = byCell[i]
@@ -284,9 +287,9 @@ export function PrintSheet({ pool, onDone }) {
         <Field label="AFC team (optional)"><TextInput maxLength={30} value={afc} onChange={(e) => setAfc(e.target.value)} /></Field>
       </div>
       <h1 style={{ fontSize: 20, fontWeight: 700, textAlign: 'center' }}>{pool?.title ?? 'Super Bowl squares'}</h1>
-      <p style={{ textAlign: 'center', fontSize: 16, fontWeight: 700, margin: '6px 0' }}>NFC: {nfc || line}</p>
+      <div style={{ ...NFC, textAlign: 'center', fontSize: 18, fontWeight: 700, padding: '5px 0', margin: '6px 0 4px 34px' }}>NFC: {nfc || line}</div>
       <div style={{ display: 'flex', alignItems: 'stretch', gap: 6 }}>
-        <div style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', textAlign: 'center', fontSize: 16, fontWeight: 700 }}>AFC: {afc || line}</div>
+        <div style={{ ...AFC, writingMode: 'vertical-rl', transform: 'rotate(180deg)', textAlign: 'center', fontSize: 18, fontWeight: 700, width: 30, flexShrink: 0 }}>AFC: {afc || line}</div>
         <table>
           <thead><tr><th />{TEN.map((c) => <th key={c}>{pool?.top_digits?.[c]}</th>)}</tr></thead>
           <tbody>{TEN.map((r) => <tr key={r}><th>{pool?.side_digits?.[r]}</th>{TEN.map((c) => <td key={c}>{byCell[r * 10 + c]}</td>)}</tr>)}</tbody>
