@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
 import { ActionStatus, Button, Card, Field, NumInput, Stack, TextInput, useAction } from '../ui'
 
-export default function LeagueGate({ session, canCancel, onCancel, onDone, onSurvivor, onMock }) {
+export default function LeagueGate({ session, canCancel, onCancel, onDone, onSurvivor, onMock, onGolf }) {
   const [name, setName] = useState('')
   const [season, setSeason] = useState(String(new Date().getFullYear()))
   const [teamName, setTeamName] = useState('')
@@ -47,6 +47,10 @@ export default function LeagueGate({ session, canCancel, onCancel, onDone, onSur
       </div>
 
       <Stack>
+        <Card title="Golf pools" subtitle="Pick golfers for one tournament, the majors or the whole season.">
+          <Button onClick={onGolf}>Play golf</Button>
+        </Card>
+
         <Card title="Survivor pools are free" subtitle="Pick one NFL team to win each week. No league needed.">
           <Button onClick={onSurvivor}>Play Survivor</Button>
         </Card>
