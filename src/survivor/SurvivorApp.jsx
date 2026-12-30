@@ -1,3 +1,4 @@
+import { FootballBar } from '../components/TopBar'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
 import { pingStats } from '../lib/refreshStats'
@@ -7,10 +8,10 @@ import { clearInvite, savedInvite } from './invite'
 import LeagueInvite from './LeagueInvite'
 import Growth from './Growth'
 
-export default function SurvivorApp({ session, hasLeagues, onFantasy, onLeague, onMock }) {
+export default function SurvivorApp({ session, nav, start, onLeague }) {
   const [pools, setPools] = useState(null)
   const [poolId, setPoolId] = useState('')
-  const [tab, setTab] = useState(() => (savedInvite() ? 'new' : 'pool'))
+  const [tab, setTab] = useState(() => (savedInvite() ? 'new' : start.tab || 'pool'))
   const [admin, setAdmin] = useState(false)
   const [error, setError] = useState('')
 
@@ -18,10 +19,10 @@ export default function SurvivorApp({ session, hasLeagues, onFantasy, onLeague, 
     try {
       const rows = unwrap(await supabase.rpc('survivor_my_pools'))
       setPools(rows)
-      setPoolId((cur) => select || cur || rows[0]?.id || '')
+      setPoolId((cur) => select || cur || (rows.some((p) => p.id === start.pool) ? start.pool : rows[0]?.id) || '')
       setError('')
     } catch (e) { setError(e.message) }
-  }, [])
+  }, [start.pool])
   useEffect(() => { loadPools() }, [loadPools])
   useEffect(() => { supabase.rpc('is_platform_admin').then(({ data }) => setAdmin(!!data)) }, [])
 
@@ -37,23 +38,14 @@ export default function SurvivorApp({ session, hasLeagues, onFantasy, onLeague, 
   ]
 
   return (
+    <>
+    <FootballBar nav={nav} pools={pools} value={current !== 'new' && poolId ? `survivor:${poolId}` : ''} />
     <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-medium tracking-wide">Survivor</h1>
-        <div className="flex gap-2">
-          <Button variant="secondary" small onClick={() => { clearInvite(); onMock() }}>Mock draft</Button>
-          <Button variant="secondary" small onClick={() => { clearInvite(); onFantasy() }}>{hasLeagues ? 'My fantasy leagues' : 'Fantasy leagues'}</Button>
-        </div>
-      </div>
+      <h1 className="font-display text-2xl font-medium tracking-wide">Survivor</h1>
       <Tabs tabs={tabs} value={current} onChange={setTab} />
 
       {current === 'pool' && (
         <>
-          {pools.length > 1 && (
-            <Select aria-label="Choose pool" value={poolId} onChange={(e) => setPoolId(e.target.value)}>
-              {pools.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.season})</option>)}
-            </Select>
-          )}
           {poolId && <Pool key={poolId} poolId={poolId} userId={session.user.id} onLeague={onLeague} />}
         </>
       )}
@@ -61,6 +53,7 @@ export default function SurvivorApp({ session, hasLeagues, onFantasy, onLeague, 
       {current === 'account' && <Account session={session} />}
       {current === 'growth' && <Growth />}
     </div>
+    </>
   )
 }
 
