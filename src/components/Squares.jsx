@@ -1,4 +1,4 @@
-// Super Bowl squares: claim squares, draw numbers, enter quarter scores, print.
+// Super Bowl squares: claim squares, draw the numbers, enter quarter scores, print.
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase, unwrap } from '../lib/supabase'
@@ -8,11 +8,11 @@ import { FootballBar } from './TopBar'
 const QUARTERS = [['q1', '1st quarter'], ['q2', 'Halftime'], ['q3', '3rd quarter'], ['final', 'Final']]
 const TEN = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
-/** The winning square for a score, or null until the numbers are drawn and both scores are in. */
+/** The winning square for a score [NFC, AFC], or null until both of its numbers are drawn. */
 export function winningCell(pool, score) {
-  if (!pool.top_digits || !score || score.some((v) => v === '' || v == null)) return null
-  const col = pool.top_digits.indexOf(Number(score[0]) % 10)
-  const row = pool.side_digits.indexOf(Number(score[1]) % 10)
+  if (!score || score.some((v) => v === '' || v == null)) return null
+  const col = pool.top_digits?.indexOf(Number(score[0]) % 10) ?? -1
+  const row = pool.side_digits?.indexOf(Number(score[1]) % 10) ?? -1
   return col < 0 || row < 0 ? null : row * 10 + col
 }
 
@@ -73,7 +73,7 @@ function StartOrJoin({ onDone }) {
           <Button type="submit" disabled={join.busy}>Join board</Button>
         </form>
       </Card>
-      <Card title="Fill it out on paper" subtitle="An empty sheet with blank names, teams and numbers.">
+      <Card title="Fill it out on paper" subtitle="An empty board with blank number boxes. Type team names or write them in.">
         <Button variant="secondary" onClick={() => setPrinting(true)}>Print a blank sheet</Button>
       </Card>
       {printing && <PrintSheet pool={null} onDone={() => setPrinting(false)} />}
@@ -101,11 +101,29 @@ function Board({ poolId }) {
   if (!pool) return act.error ? <Notice tone="error">{act.error}</Notice> : <Spinner />
   const byCell = Object.fromEntries(pool.cells.map((c) => [c.cell, c]))
   const winners = QUARTERS.map(([k, label]) => ({ k, label, score: pool.scores[k], cell: winningCell(pool, pool.scores[k]) })).filter((w) => w.cell != null)
-  const drawn = !!pool.top_digits
+  const drawStarted = !!(pool.top_digits || pool.side_digits)
+  const locked = drawStarted || Object.keys(pool.scores).length > 0
+  const full = pool.cells.length === 100
   const admin = pool.is_organizer
-  const canEdit = (c) => admin || (!drawn && (!c || c.mine))
+  const canEdit = (c) => admin || (!locked && (!c || c.mine))
 
   const open = (i) => { if (canEdit(byCell[i])) { setCell(i); setName(byCell[i]?.name ?? name); act.setError('') } }
+  const draw = (axis, index) => act.run(async () => {
+    unwrap(await supabase.rpc('squares_draw', { p_pool: pool.id, p_axis: axis, p_index: index }))
+    await load()
+  }, '')
+  // a number box: the drawn digit, or for the organizer of a full board, a button that draws it
+  const header = (axis, i) => {
+    const n = (axis === 'top' ? pool.top_digits : pool.side_digits)?.[i]
+    if (n != null) return n
+    if (!admin || !full) return '?'
+    return (
+      <button type="button" disabled={act.busy} onClick={() => draw(axis, i)} aria-label={`Draw number for ${axis === 'top' ? 'column' : 'row'} ${i + 1}`}
+        className="h-full min-h-9 w-full animate-pulse text-base font-bold underline">?</button>
+    )
+  }
+  const undrawn = TEN.some((i) => pool.top_digits?.[i] == null || pool.side_digits?.[i] == null)
+
   const save = (value) => act.run(async () => {
     unwrap(await supabase.rpc('squares_set_cell', { p_pool: pool.id, p_cell: cell, p_name: value }))
     await load()
@@ -122,19 +140,25 @@ function Board({ poolId }) {
         <Button variant="secondary" small onClick={() => navigator.clipboard.writeText(pool.invite_code).then(() => setCopied(true))}>{copied ? 'Copied' : `Code ${pool.invite_code}`}</Button>
       </div>
       {pool.notes && <p className="whitespace-pre-line rounded-lg bg-mist px-3 py-2 text-sm">{pool.notes}</p>}
-      {!drawn && <p className="text-sm text-muted">Tap a square to put a name in it. Numbers appear after the draw.</p>}
+      <p className="text-sm text-muted">{locked ? 'Squares are locked.' : 'Tap a square to put a name in it. Numbers are drawn once all 100 are filled.'}</p>
+      {admin && full && undrawn && (
+        <div className="space-y-2">
+          <Notice tone="warn">All squares are filled. Tap each ? on the top and side to draw its number. A drawn number cannot be changed.</Notice>
+          <Button variant="secondary" small disabled={act.busy} onClick={async () => { await draw('top', null); await draw('side', null) }}>Draw all remaining</Button>
+        </div>
+      )}
 
       <div className="overflow-x-auto">
         <div className="min-w-[640px]">
-          <div className="mb-1 text-center text-sm font-semibold">{pool.team_top}</div>
+          <div className="mb-1 text-center text-sm font-semibold">NFC: {pool.team_top || '__________'}</div>
           <div className="flex">
-            <div className="flex w-6 items-center justify-center text-sm font-semibold [writing-mode:vertical-rl] rotate-180">{pool.team_side}</div>
+            <div className="flex w-6 items-center justify-center text-sm font-semibold [writing-mode:vertical-rl] rotate-180">AFC: {pool.team_side || '__________'}</div>
             <table className="flex-1 table-fixed border-collapse text-center text-xs">
-              <thead><tr><th className="w-7 border border-line bg-mist" />{TEN.map((c) => <th key={c} className="border border-line bg-brand py-1.5 text-base text-white">{drawn ? pool.top_digits[c] : '?'}</th>)}</tr></thead>
+              <thead><tr><th className="w-7 border border-line bg-mist" />{TEN.map((c) => <th key={c} className="border border-line bg-brand py-1.5 text-base text-white">{header('top', c)}</th>)}</tr></thead>
               <tbody>
                 {TEN.map((r) => (
                   <tr key={r}>
-                    <th className="border border-line bg-brand text-base text-white">{drawn ? pool.side_digits[r] : '?'}</th>
+                    <th className="border border-line bg-brand text-base text-white">{header('side', r)}</th>
                     {TEN.map((c) => {
                       const i = r * 10 + c
                       const x = byCell[i]
@@ -168,9 +192,9 @@ function Board({ poolId }) {
       <ActionStatus error={act.error} />
 
       <Card title="Winners">
-        {!winners.length ? <p className="text-sm text-muted">Winners show once the numbers are drawn and the organizer enters a score.</p> : winners.map((w) => (
+        {!winners.length ? <p className="text-sm text-muted">Winners show once the organizer enters a score.</p> : winners.map((w) => (
           <div key={w.k} className="flex justify-between border-b border-line py-2 text-sm">
-            <span>{w.label} ({w.score[0]} to {w.score[1]})</span><strong>{byCell[w.cell]?.name ?? 'Empty square'}</strong>
+            <span>{w.label} (NFC {w.score[0]}, AFC {w.score[1]})</span><strong>{byCell[w.cell]?.name ?? 'Empty square'}</strong>
           </div>
         ))}
       </Card>
@@ -192,7 +216,6 @@ function Organizer({ pool, onSaved }) {
   const [max, setMax] = useState(String(pool.max_per_person))
   const [notes, setNotes] = useState(pool.notes)
   const [scores, setScores] = useState(() => Object.fromEntries(QUARTERS.map(([k]) => [k, (pool.scores[k] ?? ['', '']).map(String)])))
-  const [confirm, setConfirm] = useState(false)
   const act = useAction()
 
   const save = (e) => {
@@ -203,33 +226,20 @@ function Organizer({ pool, onSaved }) {
       await onSaved()
     })
   }
-  const draw = () => act.run(async () => {
-    unwrap(await supabase.rpc('squares_draw', { p_pool: pool.id }))
-    await onSaved()
-  }, 'Numbers drawn')
-
   return (
     <Card title="Organizer">
-      {!pool.top_digits && (
-        <div className="mb-4 space-y-2">
-          {confirm
-            ? <><Notice tone="warn">This happens once and locks everyone else’s squares. {100 - pool.cells.length} squares are still empty.</Notice>
-              <div className="flex gap-2"><Button disabled={act.busy} onClick={draw}>Draw the numbers now</Button><Button variant="ghost" onClick={() => setConfirm(false)}>Not yet</Button></div></>
-            : <Button onClick={() => setConfirm(true)}>Draw numbers</Button>}
-        </div>
-      )}
       <form className="space-y-3" onSubmit={save}>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Team across the top"><TextInput maxLength={30} value={top} onChange={(e) => setTop(e.target.value)} /></Field>
-          <Field label="Team down the side"><TextInput maxLength={30} value={side} onChange={(e) => setSide(e.target.value)} /></Field>
+          <Field label="NFC team (optional)"><TextInput maxLength={30} value={top} onChange={(e) => setTop(e.target.value)} /></Field>
+          <Field label="AFC team (optional)"><TextInput maxLength={30} value={side} onChange={(e) => setSide(e.target.value)} /></Field>
         </div>
         <Field label="Squares per person" hint="0 is no limit"><NumInput min="0" max="100" step="1" value={max} onChange={setMax} /></Field>
         <Field label="Rules or notes everyone sees"><TextInput maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-        <div className="text-sm font-medium">Total score at the end of each period (top team, side team)</div>
+        <div className="text-sm font-medium">Total score at the end of each period (NFC, AFC)</div>
         {QUARTERS.map(([k, label]) => (
           <div key={k} className="grid grid-cols-[1fr_5rem_5rem] items-center gap-2 text-sm">
             <span>{label}</span>
-            {[0, 1].map((i) => <NumInput key={i} min="0" step="1" aria-label={`${label}, ${i ? side : top}`} value={scores[k][i]}
+            {[0, 1].map((i) => <NumInput key={i} min="0" step="1" aria-label={`${label}, ${i ? 'AFC' : 'NFC'}`} placeholder={i ? 'AFC' : 'NFC'} value={scores[k][i]}
               onChange={(v) => setScores((s) => ({ ...s, [k]: s[k].map((x, j) => (j === i ? v : x)) }))} />)}
           </div>
         ))}
@@ -249,7 +259,8 @@ export function PrintSheet({ pool, onDone }) {
   }, [])
   const byCell = Object.fromEntries((pool?.cells ?? []).map((c) => [c.cell, c.name]))
   const line = '______________________'
-  const named = (team, stock) => (pool && team !== stock ? team : line)
+  const [nfc, setNfc] = useState(pool?.team_top ?? '')
+  const [afc, setAfc] = useState(pool?.team_side ?? '')
   return createPortal(
     <div className="squares-sheet">
       <style>{`
@@ -268,12 +279,19 @@ export function PrintSheet({ pool, onDone }) {
         <Button small onClick={() => window.print()}>Print</Button>
         <Button small variant="secondary" onClick={onDone}>Close</Button>
       </div>
+      <div className="no-print" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
+        <Field label="NFC team (optional)"><TextInput maxLength={30} value={nfc} onChange={(e) => setNfc(e.target.value)} /></Field>
+        <Field label="AFC team (optional)"><TextInput maxLength={30} value={afc} onChange={(e) => setAfc(e.target.value)} /></Field>
+      </div>
       <h1 style={{ fontSize: 20, fontWeight: 700, textAlign: 'center' }}>{pool?.title ?? 'Super Bowl squares'}</h1>
-      <p style={{ textAlign: 'center', fontSize: 13, margin: '4px 0' }}>Across: {named(pool?.team_top, 'AFC')} &nbsp; Down: {named(pool?.team_side, 'NFC')}</p>
-      <table>
-        <thead><tr><th />{TEN.map((c) => <th key={c}>{pool?.top_digits?.[c]}</th>)}</tr></thead>
-        <tbody>{TEN.map((r) => <tr key={r}><th>{pool?.side_digits?.[r]}</th>{TEN.map((c) => <td key={c}>{byCell[r * 10 + c]}</td>)}</tr>)}</tbody>
-      </table>
+      <p style={{ textAlign: 'center', fontSize: 16, fontWeight: 700, margin: '6px 0' }}>NFC: {nfc || line}</p>
+      <div style={{ display: 'flex', alignItems: 'stretch', gap: 6 }}>
+        <div style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', textAlign: 'center', fontSize: 16, fontWeight: 700 }}>AFC: {afc || line}</div>
+        <table>
+          <thead><tr><th />{TEN.map((c) => <th key={c}>{pool?.top_digits?.[c]}</th>)}</tr></thead>
+          <tbody>{TEN.map((r) => <tr key={r}><th>{pool?.side_digits?.[r]}</th>{TEN.map((c) => <td key={c}>{byCell[r * 10 + c]}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
       <p style={{ fontSize: 12, marginTop: 8 }}>1st quarter: ________ &nbsp; Halftime: ________ &nbsp; 3rd quarter: ________ &nbsp; Final: ________</p>
       {pool?.notes && <p style={{ fontSize: 12 }}>{pool.notes}</p>}
     </div>,
