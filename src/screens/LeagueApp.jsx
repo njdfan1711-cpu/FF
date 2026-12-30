@@ -1,6 +1,7 @@
+import { FootballBar } from '../components/TopBar'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
-import { Avatar, Badge, Button, LeagueContext, Notice, Select, Spinner, Tabs } from '../ui'
+import { Avatar, Badge, Button, LeagueContext, Notice, Spinner, Tabs } from '../ui'
 import LeagueTab from './LeagueTab'
 import StandingsTab from './StandingsTab'
 import PlayoffsTab from './PlayoffsTab'
@@ -23,7 +24,7 @@ import { pingStats } from '../lib/refreshStats'
 import { loadBilling } from '../lib/billing'
 import { useServiceStatus } from '../lib/useServiceStatus'
 
-export default function LeagueApp({ session, leagueId, memberships, onSwitch, onAddLeague, onSurvivor, onMock, onGolf }) {
+export default function LeagueApp({ session, leagueId, nav }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState('league')
@@ -147,9 +148,10 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
 
   return (
     <LeagueContext.Provider value={ctx}>
+      <FootballBar nav={nav} value={`league:${leagueId}`} />
       <div className="app-shell mx-auto max-w-3xl p-4 sm:p-6">
         <div className="app-top">
-        {/* the league header (name, season, switch league, sign out) only appears on the League tab; on every other tab the nav bar is the top of the page */}
+        {/* the league header (name, season, team) only appears on the League tab; sport and league switching stay in the bar above */}
         {current === 'league' && (
         <header className="app-header mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -161,25 +163,6 @@ export default function LeagueApp({ session, leagueId, memberships, onSwitch, on
               {myTeam && <span className="truncate">{myTeam.name}</span>}
             </div>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {memberships.length > 1 && (
-              <Select
-                aria-label="Switch league"
-                value={leagueId}
-                onChange={(e) => onSwitch(e.target.value)}
-                className="!w-auto"
-              >
-                {memberships.map((m) => (
-                  <option key={m.league_id} value={m.league_id}>{m.leagues.name}</option>
-                ))}
-              </Select>
-            )}
-            <Button variant="secondary" small onClick={onSurvivor}>Survivor</Button>
-            <Button variant="secondary" small onClick={onMock}>Mock draft</Button>
-            <Button variant="secondary" small onClick={onGolf}>Golf</Button>
-            <Button variant="secondary" small onClick={onAddLeague}>Add league</Button>
-            <Button variant="ghost" small onClick={() => supabase.auth.signOut()}>Sign out</Button>
           </div>
         </header>
         )}

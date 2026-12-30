@@ -1,8 +1,9 @@
+import { FootballBar } from '../components/TopBar'
 import { useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
 import { ActionStatus, Button, Card, Field, NumInput, Stack, TextInput, useAction } from '../ui'
 
-export default function LeagueGate({ session, canCancel, onCancel, onDone, onSurvivor, onMock, onGolf }) {
+export default function LeagueGate({ session, nav, canCancel, onCancel, onDone, onSurvivor, onMock }) {
   const [name, setName] = useState('')
   const [season, setSeason] = useState(String(new Date().getFullYear()))
   const [teamName, setTeamName] = useState('')
@@ -33,24 +34,18 @@ export default function LeagueGate({ session, canCancel, onCancel, onDone, onSur
   }
 
   return (
+    <>
+    <FootballBar nav={nav} value="" />
     <div className="mx-auto max-w-2xl space-y-4 p-4 sm:p-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-display text-2xl font-medium tracking-wide">Get into a league</h1>
           <p className="text-sm text-muted">Signed in as {session.user.email}</p>
         </div>
-        {canCancel ? (
-          <Button variant="secondary" small onClick={onCancel}>Back</Button>
-        ) : (
-          <Button variant="secondary" small onClick={() => supabase.auth.signOut()}>Sign out</Button>
-        )}
+        {canCancel && <Button variant="secondary" small onClick={onCancel}>Back</Button>}
       </div>
 
       <Stack>
-        <Card title="Golf pools" subtitle="Pick golfers for one tournament, the majors or the whole season.">
-          <Button onClick={onGolf}>Play golf</Button>
-        </Card>
-
         <Card title="Survivor pools are free" subtitle="Pick one NFL team to win each week. No league needed.">
           <Button onClick={onSurvivor}>Play Survivor</Button>
         </Card>
@@ -81,5 +76,6 @@ export default function LeagueGate({ session, canCancel, onCancel, onDone, onSur
         </Card>
       </Stack>
     </div>
+    </>
   )
 }
