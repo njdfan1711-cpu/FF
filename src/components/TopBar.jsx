@@ -77,20 +77,28 @@ export function Scene({ sport }) {
 /** label + groups describe the picker: groups = [{ label, options: [{ value, label }] }] */
 export default function TopBar({ sport, onSport, label, value, groups, onPick }) {
   return (
-    <div className="relative overflow-hidden text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]">
-      <Scene sport={sport} />
-      <div className="relative mx-auto max-w-3xl px-4 pb-3 pt-2 sm:px-6">
-        <div className="flex items-center gap-1">
-          <nav aria-label="Sport" className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
-            {SPORTS.map((s) => (
-              <button key={s.id} type="button" aria-current={sport === s.id ? 'page' : undefined} onClick={() => sport !== s.id && onSport(s.id)}
-                className={`flex shrink-0 items-center gap-2 border-b-[3px] px-3 py-2.5 text-sm font-semibold ${sport === s.id ? 'border-white text-white' : 'border-transparent text-white/80 hover:text-white'}`}>
-                <SportIcon sport={s.id} />{s.label}
-              </button>
-            ))}
-          </nav>
-          <button type="button" className="shrink-0 px-2 py-2 text-sm text-white/75 hover:text-white" onClick={() => supabase.auth.signOut()}>Sign out</button>
+    <div className="text-white">
+      {/* the sport tabs sit on a solid bar so they are always easy to read; the artwork starts underneath */}
+      <div className="bg-ink">
+        <div className="mx-auto max-w-3xl px-4 pt-1 sm:px-6">
+          <div className="flex items-center gap-1">
+            <nav aria-label="Sport" className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+              {SPORTS.map((s) => (
+                <button key={s.id} type="button" aria-current={sport === s.id ? 'page' : undefined} onClick={() => sport !== s.id && onSport(s.id)}
+                  className={`flex shrink-0 items-center gap-2 border-b-[3px] px-3 py-2.5 text-sm font-semibold ${sport === s.id ? 'border-white text-white' : 'border-transparent text-white/90 hover:text-white'}`}>
+                  <SportIcon sport={s.id} />{s.label}
+                </button>
+              ))}
+            </nav>
+            <button type="button" className="shrink-0 px-2 py-2 text-sm text-white/90 hover:text-white" onClick={() => supabase.auth.signOut()}>Sign out</button>
+          </div>
         </div>
+      </div>
+      <div className="relative overflow-hidden [text-shadow:0_1px_3px_rgb(0_0_0/0.9)]">
+        <Scene sport={sport} />
+        {/* fade the artwork out of the solid bar */}
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-ink to-transparent" />
+        <div className="relative mx-auto max-w-3xl px-4 pb-3 pt-3 sm:px-6">
         {groups && (
           <label className="mt-2 block">
             <span className="mb-1 block text-xs text-white/75">{label}</span>
@@ -109,6 +117,7 @@ export default function TopBar({ sport, onSport, label, value, groups, onPick })
             </span>
           </label>
         )}
+        </div>
       </div>
     </div>
   )
