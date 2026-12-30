@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
-import { ActionStatus, Button, Card, Empty, Field, Notice, NumInput, Select, Spinner, Stack, Tabs, TextInput, useAction } from '../ui'
+import { ActionStatus, Button, Card, Empty, Field, Notice, NumInput, Select, Spinner, Stack, TextInput, useAction } from '../ui'
 import Pool from './Pool'
+import TopBar from '../components/TopBar'
 
 const shortDate = (s) => new Date(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
@@ -12,7 +13,7 @@ export async function pingGolf() {
   await fetch('/api/golf', { method: 'POST', headers: { Authorization: `Bearer ${data.session.access_token}` } }).catch(() => {})
 }
 
-export default function GolfApp({ session, onExit }) {
+export default function GolfApp({ session, onSport }) {
   const [pools, setPools] = useState(null)
   const [poolId, setPoolId] = useState('')
   const [tab, setTab] = useState('pool')
@@ -28,29 +29,23 @@ export default function GolfApp({ session, onExit }) {
   }, [])
   useEffect(() => { loadPools() }, [loadPools])
 
-  if (error && !pools) return <div className="mx-auto max-w-md space-y-3 p-6"><Notice tone="error">{error}</Notice><Button onClick={() => loadPools()}>Try again</Button><Button variant="secondary" onClick={onExit}>Back</Button></div>
+  if (error && !pools) return <div className="mx-auto max-w-md space-y-3 p-6"><Notice tone="error">{error}</Notice><Button onClick={() => loadPools()}>Try again</Button><Button variant="secondary" onClick={() => onSport('football')}>Back to football</Button></div>
   if (!pools) return <Spinner />
   const current = !pools.length ? 'new' : tab
+  const groups = [
+    { label: 'Golf pools', options: pools.map((p) => ({ value: p.id, label: `${p.name} (${p.season})` })) },
+    { label: 'Add', options: [{ value: 'new', label: '+ Join or start a golf pool' }] },
+  ]
+  const pick = (v) => { if (v === 'new') setTab('new'); else { setPoolId(v); setTab('pool') } }
 
   return (
+    <>
+    <TopBar sport="golf" onSport={onSport} label="Your golf pools" value={current === 'new' ? 'new' : poolId} groups={groups} onPick={pick} />
     <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-medium tracking-wide">Golf</h1>
-        <Button variant="secondary" small onClick={onExit}>Football</Button>
-      </div>
-      {pools.length > 0 && <Tabs tabs={[{ id: 'pool', label: 'My pool' }, { id: 'new', label: 'Start or join' }]} value={current} onChange={setTab} />}
-      {current === 'pool' && (
-        <>
-          {pools.length > 1 && (
-            <Select aria-label="Choose pool" value={poolId} onChange={(e) => setPoolId(e.target.value)}>
-              {pools.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.season})</option>)}
-            </Select>
-          )}
-          {poolId && <Pool key={poolId} poolId={poolId} userId={session.user.id} />}
-        </>
-      )}
+      {current === 'pool' && poolId && <Pool key={poolId} poolId={poolId} userId={session.user.id} />}
       {current === 'new' && <StartOrJoin onDone={async (id) => { await loadPools(id); setTab('pool') }} />}
     </div>
+    </>
   )
 }
 

@@ -40,9 +40,9 @@ export default function Pool({ poolId, userId }) {
 
   return (
     <Stack>
+      <Tabs tabs={tabs} value={tab} onChange={setTab} />
       <Card title={pool.name} subtitle={`${pool.picks_per_event} golfer${pool.picks_per_event > 1 ? 's' : ''} per tournament${pool.count_best ? `, best ${pool.count_best} count` : ''}${pool.max_uses ? `, each golfer ${pool.max_uses === 1 ? 'once' : `up to ${pool.max_uses} times`}` : ''}${pool.drop_worst ? `, worst ${pool.drop_worst} dropped` : ''}`}
         action={<Button variant="secondary" small onClick={() => navigator.clipboard.writeText(pool.invite_code).then(() => setCopied(true))}>{copied ? 'Copied' : `Code ${pool.invite_code}`}</Button>}>
-        <Tabs tabs={tabs} value={tab} onChange={setTab} />
       </Card>
       <ActionStatus error={act.error} />
 
