@@ -7,6 +7,7 @@ import { Button, Notice, Spinner } from './ui'
 import { ThemeFooter, ThemeProvider } from './lib/theme'
 import SurvivorApp from './survivor/SurvivorApp'
 import MockDraft from './mock/MockDraft'
+import Squares from './components/Squares'
 import GolfApp from './golf/GolfApp'
 import { captureInvite, savedInvite } from './survivor/invite'
 
@@ -53,8 +54,13 @@ function Authed({ session }) {
   const [gate, setGate] = useState(false)
   const [error, setError] = useState('')
   const [view, setView] = useState(readView)
+  const [squaresStart, setSquaresStart] = useState({ pool: '', tab: '', n: 0 })
+  const [survivorStart, setSurvivorStart] = useState({ pool: '', tab: '', n: 0 }) // which pool or tab the picker asked for
   const showView = (next) => {
-    try { localStorage.setItem('ff_view', next) } catch { /* private mode: fine */ }
+    try {
+      localStorage.setItem('ff_view', next)
+      if (next !== 'golf') localStorage.setItem('ff_football', next)
+    } catch { /* private mode: fine */ }
     setView(next)
   }
 
@@ -85,23 +91,48 @@ function Authed({ session }) {
   }
   if (!memberships) return <Spinner />
 
-  if (view === 'golf') return <GolfApp session={session} onExit={() => showView('fantasy')} />
+  const openLeague = (id) => { saveActive(id); setActiveId(id); setGate(false); showView('fantasy') }
+  const nav = {
+    memberships,
+    sport: (s) => {
+      if (s === 'golf') return showView('golf')
+      let last = 'fantasy'
+      try { last = localStorage.getItem('ff_football') || 'fantasy' } catch { /* private mode: fine */ }
+      showView(last)
+    },
+    // values come from the football picker in components/TopBar.jsx
+    go: (value) => {
+      const [kind, id] = value.split(':')
+      if (kind === 'league') openLeague(id)
+      else if (kind === 'newleague') { setGate(true); showView('fantasy') }
+      else if (kind === 'mock') showView('mock')
+      else if (kind === 'squares' || kind === 'newsquares') {
+        setSquaresStart((s) => ({ pool: id || '', tab: kind === 'newsquares' ? 'new' : '', n: s.n + 1 }))
+        showView('squares')
+      }
+      else if (kind === 'survivor' || kind === 'newsurvivor') {
+        setSurvivorStart((s) => ({ pool: id || '', tab: kind === 'newsurvivor' ? 'new' : 'pool', n: s.n + 1 }))
+        showView('survivor')
+      }
+    },
+  }
 
-  if (view === 'mock') return <MockDraft onExit={() => showView('fantasy')} />
+  if (view === 'golf') return <GolfApp session={session} onSport={nav.sport} />
+
+  if (view === 'mock') return <MockDraft nav={nav} />
+
+  if (view === 'squares') return <Squares key={squaresStart.n} nav={nav} start={squaresStart} />
 
   if (view === 'survivor') {
     return (
       <SurvivorApp
+        key={survivorStart.n}
         session={session}
-        hasLeagues={memberships.length > 0}
-        onFantasy={() => showView('fantasy')}
-        onMock={() => showView('mock')}
-        onGolf={() => showView('golf')}
+        nav={nav}
+        start={survivorStart}
         onLeague={async (leagueId) => {
-          saveActive(leagueId)
-          setActiveId(leagueId)
           await load()
-          showView('fantasy')
+          openLeague(leagueId)
         }}
       />
     )
@@ -111,16 +142,14 @@ function Authed({ session }) {
     return (
       <LeagueGate
         session={session}
+        nav={nav}
         onSurvivor={() => showView('survivor')}
         onMock={() => showView('mock')}
-        onGolf={() => showView('golf')}
         canCancel={memberships.length > 0}
         onCancel={() => setGate(false)}
         onDone={async (leagueId) => {
-          saveActive(leagueId)
-          setActiveId(leagueId)
-          setGate(false)
           await load()
+          openLeague(leagueId)
         }}
       />
     )
@@ -132,12 +161,7 @@ function Authed({ session }) {
       key={active.league_id}
       session={session}
       leagueId={active.league_id}
-      memberships={memberships}
-      onSwitch={(id) => { saveActive(id); setActiveId(id) }}
-      onAddLeague={() => setGate(true)}
-      onSurvivor={() => showView('survivor')}
-      onMock={() => showView('mock')}
-      onGolf={() => showView('golf')}
+      nav={nav}
     />
   )
 }
