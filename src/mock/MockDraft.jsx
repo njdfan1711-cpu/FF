@@ -1,3 +1,4 @@
+import { FootballBar } from '../components/TopBar'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase, unwrap } from '../lib/supabase'
 import TeamLogo from '../components/TeamLogo'
@@ -30,7 +31,7 @@ export function parseRookies(text) {
   return { rows, bad }
 }
 
-export default function MockDraft({ onExit }) {
+export default function MockDraft({ nav }) {
   const [setup, setSetup] = useState({ teams: 12, slot: 0, rounds: 15, clock: 60, rec: 1, weights: DEFAULT_WEIGHTS })
   const [draft, setDraft] = useState(null)
   const act = useAction()
@@ -49,18 +50,20 @@ export default function MockDraft({ onExit }) {
   }, '')
 
   return (
+    <>
+    <FootballBar nav={nav} value="mock" />
     <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-medium tracking-wide">Mock draft</h1>
         <div className="flex gap-2">
           {draft && <Button variant="secondary" small onClick={() => setDraft(null)}>New draft</Button>}
-          <Button variant="secondary" small onClick={onExit}>Exit</Button>
         </div>
       </div>
       {draft ? <Room draft={draft} setDraft={setDraft} /> : <Setup setup={setup} setSetup={setSetup} start={start} act={act} />}
       {!draft && admin && <RookieLoader />}
       {!draft && <p className="text-xs text-muted">Rookie projections use draft and stats history from nflverse, CC BY 4.0.</p>}
     </div>
+    </>
   )
 }
 
